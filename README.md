@@ -1,6 +1,11 @@
 # Codex Gauge
 
-**Codex Gauge 0.4.9** supports Windows x64 and Apple Silicon Macs. See [changes and verification](docs/releases/0.4.9.md) and [published downloads](https://github.com/Akenaiai/codex-gauge/releases/latest).
+**Codex Gauge 0.4.9** · [Release](https://github.com/Akenaiai/codex-gauge/releases/tag/v0.4.9) · [Changes](docs/releases/0.4.9.md)
+
+| Platform | Download and install |
+|---|---|
+| Windows x64 | [Setup EXE](https://github.com/Akenaiai/codex-gauge/releases/download/v0.4.9/Codex.Gauge.Setup.0.4.9.exe) · [Portable ZIP](https://github.com/Akenaiai/codex-gauge/releases/download/v0.4.9/Codex.Gauge-0.4.9-win.zip) |
+| Apple Silicon Mac | [Mac source ZIP](https://github.com/Akenaiai/codex-gauge/releases/download/v0.4.9/Codex.Gauge-0.4.9-mac-source.zip) · [Setup guide](docs/MAC.md) · Extract and double-click `Install.command` |
 
 **Creative expiry reminders:** [Creative credit expiry reminders](docs/CREATIVE_EXPIRY.md) add a default inclusive 100-credit cutoff, per-platform settings, priority sorting and separate creative/Codex markers.
 
@@ -79,11 +84,9 @@ npm start
 
 Windows automatically compiles the small UI Automation observer using the system .NET Framework compiler. It only reads window geometry and the named profile control, and exits when Gauge exits.
 
-### macOS on Apple Silicon
+### Local Mac installation
 
-On Apple Silicon, install Xcode Command Line Tools and Node.js with Node-API headers, then use the source commands above. The menu bar shows remaining quota. Choose **Follow ChatGPT window** or **Menu bar only** from its menu.
-
-Window following can estimate the account row position from the window bounds. Drag the badge to adjust for sidebar changes. Precise anchoring requires access to the host controls. Read [Mac setup and verification](docs/MAC.md) before building. For a published DMG, open the disk image and drag Codex Gauge into Applications.
+Install ARM64 Node.js 22.12 or newer with npm and Xcode Command Line Tools. Extract the Mac source ZIP and double-click `Install.command`. Find the built app in `~/Applications/Codex Gauge.app`. The Mac release is source-only. [First run, permissions, updates and removal](docs/MAC.md).
 
 ## Develop and verify
 

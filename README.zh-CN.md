@@ -1,6 +1,11 @@
 # 刻度 · Codex Gauge
 
-**刻度 0.4.9** 支持 Windows x64 与 Apple Silicon Mac。查看[更新与验证说明](docs/releases/0.4.9.md)及[正式下载页](https://github.com/Akenaiai/codex-gauge/releases/latest)。
+**刻度 0.4.9** · [发布页](https://github.com/Akenaiai/codex-gauge/releases/tag/v0.4.9) · [更新说明](docs/releases/0.4.9.md)
+
+| 平台 | 下载与安装 |
+|---|---|
+| Windows x64 | [安装版 EXE](https://github.com/Akenaiai/codex-gauge/releases/download/v0.4.9/Codex.Gauge.Setup.0.4.9.exe) · [便携 ZIP](https://github.com/Akenaiai/codex-gauge/releases/download/v0.4.9/Codex.Gauge-0.4.9-win.zip) |
+| Mac（Apple Silicon） | [Mac 源码 ZIP](https://github.com/Akenaiai/codex-gauge/releases/download/v0.4.9/Codex.Gauge-0.4.9-mac-source.zip) · [安装教程](docs/MAC.zh-CN.md) · 解压后双击 `Install.command` |
 
 **创作积分临期提醒：**[创作积分临期提醒](docs/CREATIVE_EXPIRY.zh-CN.md)新增默认 100 积分及以下静音、分平台忽略线、临期置顶，以及独立的创作/Codex 提醒标记。
 
@@ -23,7 +28,7 @@
 
 ![创作积分背面，图中均为合成示例数据](docs/images/creative-expiry-zh.png)
 
-**Mac 使用与构建** 支持菜单栏读数和可选窗口跟随。点击[验证范围与使用说明](docs/MAC.md)查看已验证的功能和限制。
+**Mac 使用与构建** 支持菜单栏读数和可选窗口跟随。点击[验证范围与使用说明](docs/MAC.zh-CN.md)查看已验证的功能和限制。
 
 断连时，头像红色到期标记和置顶临期卡保留上次记录的未到期时间，并标明“上次数据”、记录时间及“实际可用情况待刷新确认”；连接恢复后按新数据更新。
 
@@ -79,11 +84,9 @@ npm start
 
 Windows 安装依赖时会用系统 .NET Framework 编译小型窗口观察器。它只读窗口几何和已命名的头像控件，随刻度退出。
 
-### Mac 使用与构建
+### Mac 本地安装
 
-在 Apple Silicon Mac 上安装 Xcode 命令行工具及带 Node-API 头文件的 Node.js。运行上面的源码启动命令。应用默认在菜单栏显示剩余额度。可从菜单栏选择「跟随 ChatGPT 窗口」或「仅用菜单栏」。
-
-窗口跟随可按窗口边界估算账号栏位置，侧栏宽度改变时可以拖动调整。精准定位依赖系统对宿主控件的访问许可。请先阅读 [Mac 构建与验证说明](docs/MAC.md)。使用正式发布的 DMG 时，打开磁盘映像并将刻度拖入「应用程序」。
+首次准备 ARM64 Node.js 22.12 或更高版本、npm 和 Xcode 命令行工具。下载上方 Mac 源码 ZIP，完整解压，双击 `Install.command`。应用装入 `~/Applications/Codex Gauge.app`。本版只提供 Mac 源码。[查看首次准备、权限、升级和卸载](docs/MAC.zh-CN.md)。
 
 ## 开发与验证
 

@@ -1,50 +1,60 @@
-# macOS on Apple Silicon / Apple Silicon Mac
+# Codex Gauge 0.4.9 for Apple Silicon
 
-## Using the menu bar
+[简体中文](MAC.zh-CN.md) · [Download Mac source](https://github.com/Akenaiai/codex-gauge/releases/download/v0.4.9/Codex.Gauge-0.4.9-mac-source.zip) · [Release and checksums](https://github.com/Akenaiai/codex-gauge/releases/tag/v0.4.9)
 
-The menu bar shows the smallest remaining percentage among the current five-hour and weekly windows. Zero is a valid reading. Stale or disconnected readings clear the percentage. Open the menu and choose **Open gauge** or **Credit center**. Dismissing the menu leaves the panel closed.
+**This is a source distribution for M-series Macs.** Prepare the two prerequisites once. Then extract the ZIP and double-click **Install.command**. Your Mac builds the app locally. There is no prebuilt Mac installer in this release.
 
-Choose **Follow ChatGPT window** for the floating meter. With the host in front, the meter follows its visible window. The fallback estimates the account row from the lower-left corner. It cannot detect sidebar width, collapsed sidebars or individual controls. Drag the meter if it covers a control. Use **Menu bar only** to turn off following.
+## First-time setup
 
-Precise placement depends on the host exposing its profile controls and macOS allowing access to them. Use **Set up precise profile anchoring** only if you need this. If the system offers app-specific access, select just the ChatGPT / Codex host. Window following and the menu bar work without full control of the computer. The observer uses window geometry and, when allowed, accessibility control labels and positions. The account-row and window-only offsets are stored locally and separately.
-
-## Build and test on Apple Silicon
-
-Use Node.js with npm, Swift and the Xcode Command Line Tools. Set `NODE_INCLUDE` to the Node header directory if `node_api.h` is not in a standard location. The badge uses local Codex sign-in. An explicit `CODEX_GAUGE_CLI` executable takes precedence, followed by the CLI bundled with the desktop app on the default Mac profile and normal CLI discovery.
+1. Check **About This Mac** for an Apple M-series chip. Use a native terminal, with Rosetta off. Intel Macs are unsupported.
+2. Install the ARM64 macOS LTS package from [Node.js](https://nodejs.org/en/download) with npm. Use Node.js 22.12 or newer.
+3. Open Terminal with Spotlight, run the following command and complete Apple's installer. If the tools are already installed, continue.
 
 ```sh
-npm ci
-npm test
-native/bin/GaugeHostMac --self-test
-python3 scripts/mac-follow-acceptance.py
+xcode-select --install
 ```
 
-The acceptance script uses temporary native fixture apps. For an isolated preview application with its own preferences and startup label, run the following after compiling the native helpers.
+Reopen Terminal and verify that each command below returns a version or a path.
 
 ```sh
-npx --no-install electron-builder --mac dir --arm64 --config scripts/mac-preview.build.cjs --publish never
+node -v
+npm -v
+xcrun --find swiftc
 ```
 
-The local preview uses a separate application ID and an ad hoc signature by default. Updating an ad hoc build may require renewed permissions. The preview uses the same local tool discovery as the desktop application. Use synthetic data for published screenshots and tests. Keep application profiles, credentials, signing identities and build outputs out of Git.
+## Install
 
-## Verification limits
+1. Download **Codex.Gauge-0.4.9-mac-source.zip** from [release assets](https://github.com/Akenaiai/codex-gauge/releases/tag/v0.4.9). The EXE and win.zip are Windows builds.
+2. To verify the download, type `shasum -a 256 ` in Terminal, including the trailing space. Drag the ZIP into Terminal and press Return. Compare the digest with the matching entry in `SHA256SUMS.txt`. Stop if they differ.
+3. Quit any running copy of Codex Gauge. Extract the entire ZIP. Open the `Codex-Gauge-0.4.9` folder. Review the [launcher](../Install.command) and [installer](../scripts/install-mac.cjs), then double-click **Install.command** at the top level.
+4. Keep Terminal open and stay online. The installer fetches dependencies, compiles the native helpers, verifies the runtime and builds the application. After checking the result it installs and attempts to open the app.
 
-Apple Silicon checks covered menu actions, quota refresh, visible-window placement and lifecycle fixtures. A local read verified weekly quota availability. The checks do not establish precise Accessibility tracking on a real profile, all display configurations, live provider parity, Intel support or notarization. Check the release page for distribution status.
+Press ⇧⌘G in Finder and enter `~/Applications` to find **Codex Gauge.app**. The installer leaves system-wide applications in `/Applications` alone. You can discard the ZIP and extracted folder after checking your installation.
 
----
+## First launch
 
-## 使用方式
+- Open the menu bar gauge and choose **Open gauge**. Try the Codex, coding and creative tabs. Other providers are available in **Credit center**.
+- Codex readings require a signed-in official Codex CLI. An explicit `CODEX_GAUGE_CLI` executable takes precedence, followed by the desktop app's bundled CLI and common installation locations. See [Codex CLI setup](https://developers.openai.com/codex/cli/) if needed. Sign in locally and restart the gauge. Keep keys and sign-in files outside the source folder.
+- The menu bar shows the smallest remaining percentage among current windows. Offline or stale data clears the number. Open the gauge for details.
+- Choose **Follow ChatGPT window** to attach the small meter. The fallback estimates sidebar position. Drag to adjust after changing the sidebar. **Menu bar only** turns off following. Neither mode requires full control of your Mac.
+- Precise placement depends on the host exposing profile controls and your permission. If macOS offers app-specific access, select only the ChatGPT or Codex host. Rebuilding may require renewed permission.
 
-菜单栏显示五小时和周额度中剩余比例较低的一项。用完显示 0%，断开连接或读数过期时隐藏百分比。点开菜单选择「查看额度」或「额度中心」。取消菜单会保持面板关闭。
+## Troubleshooting
 
-选择「跟随 ChatGPT 窗口」后，浮窗跟随前台可见窗口。未获取控件位置时，程序根据窗口左下角估算账号行位置，无法感知侧栏宽度、折叠状态和各按钮位置。若浮窗遮挡按钮，可以拖动调整，或选择「仅用菜单栏」。
+- **Missing Node or headers:** Install native ARM64 Node.js LTS with npm, reopen Terminal and retry. For custom layouts set `NODE_INCLUDE` to the folder containing `node_api.h`.
+- **Executable bit missing after extraction:** Type `cd ` in Terminal, drag in the extracted folder and press Return. Then run `/bin/bash ./Install.command`.
+- **macOS security alert:** Stop and check the source and checksum. Follow [Apple's safety guidance](https://support.apple.com/en-us/102445). Keep Gatekeeper enabled and quarantine metadata intact. Do not run the installer as root.
+- **Download error:** Check network connectivity and free disk space. If a digest fails, discard the download and get a fresh trusted copy.
+- **Different app or link at the destination:** The installer refuses to replace it. Check it manually before retrying.
 
-需要精准跟随时再打开「精准头像跟随设置」。宿主需要提供可识别的控件，系统也需要允许访问。系统提供按应用授权时，只选择 ChatGPT 或 Codex 宿主。菜单栏和按窗口边界跟随均无需整机控制。程序使用窗口几何信息，授权后还会使用辅助功能控件标签与位置。按窗口和按账号行定位的偏移量分别保存在本机。
+## Update, restore or uninstall
 
-## 构建与验证
+Quit the app and run the new source installer. If the same application already exists in your user Applications folder, type `y` to confirm a backup and replacement. Return cancels. Find the backup in `~/Applications/Codex Gauge Backup …`. To roll back, quit the app, move the new bundle aside and return the previous bundle to its original location. The backup contains the application only.
 
-在 Apple Silicon Mac 上准备 Node.js、npm、Swift 及 Xcode 命令行工具，按上方命令安装依赖、测试和构建。找不到 `node_api.h` 时，可用 `NODE_INCLUDE` 指定 Node 头文件目录。额度仪表沿用本机 Codex 登录，优先采用 `CODEX_GAUGE_CLI` 明确指定的可执行文件，常规用户环境再尝试桌面应用自带的 CLI 和标准路径。
+To uninstall, disable automatic startup in the app, quit it and remove the bundle. Local settings and connections remain. The build cache at `~/Library/Caches/CodexGaugeBuild` can be removed separately.
 
-启停验证使用独立的临时应用。预览构建使用单独的应用标识、偏好目录和启动项名称，默认使用临时签名，重建后可能需要重新授权。预览版仍会检测本机工具。公开示例和测试请使用模拟数据，个人配置、凭据、签名身份和构建产物留在本机。
+## Build and privacy
 
-Apple Silicon 已完成菜单操作、额度刷新、可见窗口定位和模拟宿主启停测试，本机只读查询确认可取得周额度。真实头像精准跟随、不同显示器、第三方服务完整覆盖、Intel 设备与公证仍待验证。公开分发状态以发布页为准。
+A temporary directory isolates the build from your checkout. npm uses the lockfile with dependency install scripts disabled. The installer compiles the project's native helpers explicitly. It downloads Electron from GitHub with npmmirror as a network fallback, checks the archive against the pinned Electron package's SHA-256 and caches only verified downloads.
+
+Local ad hoc signing requires no Apple developer certificate. The installer does not publish binaries, upload account data or change security settings. Once started, the desktop app discovers local tools and queries providers according to connection settings. Do not distribute locally built copies as signed releases.
