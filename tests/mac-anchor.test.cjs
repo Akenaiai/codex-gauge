@@ -80,8 +80,31 @@ test('Mac restores access to the panel if permission is missing after restart', 
   const start = source.indexOf('function needsMacStartupPanel(');
   const decide = vm.runInNewContext(source.slice(start, source.indexOf('async function start()', start)) + 'needsMacStartupPanel');
   assert.equal(decide({macAnchorEnabled:false}, {}), true);
+  assert.equal(decide({macAnchorEnabled:true}, {windowFollowing:true, accessibilityRequired:true}), false);
   assert.equal(decide({macAnchorEnabled:true}, {accessibilityRequired:true, reason:'permission'}), true);
   assert.equal(decide({macAnchorEnabled:true}, {reason:'observer_failed'}), true);
   assert.equal(decide({macAnchorEnabled:true}, {anchored:true}), false);
   assert.equal(decide({macAnchorEnabled:true}, {reason:'background'}), false);
+});
+
+test('Window-edge mode follows an unprivileged host, never a hidden or background host', () => {
+  const edge = { anchored:false, windowFollowing:true, accessibilityRequired:true };
+  assert.deepEqual(visibility(edge), ['layout','show']);
+  for (const change of [{minimized:true},{foreground:false},{exists:false},{windowFollowing:false}]) {
+    assert.deepEqual(visibility({...edge,...change}), ['hide']);
+  }
+});
+test('Drags in window mode are independent of the true avatar and stay on the host', () => {
+  const {cleanSettings,clampRect}=require('../src/domain.cjs');
+  const s=cleanSettings({offset:{x:50,y:4},windowOffset:{x:12,y:-4}});
+  const boxes=[];
+  const h={anchored:false,windowFollowing:true,platform:'darwin',x:138,y:548,windowFrame:{x:100,y:100,width:800,height:500}};
+  const context=vm.createContext({process:{platform:'darwin'},drag:null,store:{settings:s},host:h,placeBadge,clampRect,
+    areaFor:()=>({x:0,y:0,width:1920,height:1080}),badge:{setBounds:r=>boxes.push([r.x,r.y])},panel:{isVisible:()=>false}});
+  vm.runInContext(source.slice(source.indexOf('function layout()'),source.indexOf('function updateVisibility()')),context);
+  context.layout();
+  h.x+=80;h.windowFrame.x+=80;context.layout();
+  s.windowOffset={x:900,y:900};context.layout();
+  Object.assign(h,{anchored:true,windowFollowing:false});context.layout();
+  assert.deepEqual(boxes,[[124,482],[204,482],[928,548],[242,490]]);
 });

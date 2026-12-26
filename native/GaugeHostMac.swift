@@ -188,6 +188,36 @@ final class HostObserver {
     deinit {
         if let old = axObserver { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(old), .commonModes) }
     }
+    // With no AX access we only know the visible host window, never the profile.
+    // Only geometry for a normal window of this exact foreground process is used.
+    func emitWindowPosition(_ running: NSRunningApplication, reason: String) {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let active = front == running.processIdentifier || front == parent
+        var state: [String: Any] = ["exists": true, "foreground": active, "anchored": false,
+            "windowFollowing": false, "accessibilityRequired": reason == "permission", "reason": reason]
+        guard active, !running.isHidden else {
+            state["foreground"] = false
+            state["reason"] = "background"
+            emit(state); return
+        }
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] else { emit(state); return }
+        for item in list {
+            guard item[kCGWindowOwnerPID as String] as? Int32 == running.processIdentifier,
+                  item[kCGWindowLayer as String] as? Int == 0,
+                  (item[kCGWindowAlpha as String] as? Double ?? 0) > 0,
+                  let raw = item[kCGWindowBounds as String] as? [String: Any],
+                  let r = CGRect(dictionaryRepresentation: raw as CFDictionary),
+                  r.width >= 420, r.height >= 320, r.minX.isFinite, r.maxY.isFinite else { continue }
+            state["windowFollowing"] = true
+            state["reason"] = "window_edge"
+            state["x"] = r.minX + 38
+            state["y"] = r.maxY - 52
+            state["windowFrame"] = ["x":r.minX, "y":r.minY, "width":r.width, "height":r.height]
+            break
+        }
+        emit(state)
+    }
     func tick() {
         if kill(parent, 0) != 0 { exit(0) }
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).filter { !$0.isTerminated }
@@ -203,7 +233,7 @@ final class HostObserver {
         var applicationRole: CFTypeRef?
         let permissionProbe = AXUIElementCopyAttributeValue(app, kAXRoleAttribute as CFString, &applicationRole)
         if permissionProbe == .apiDisabled {
-            emit(["exists": true, "anchored": false, "accessibilityRequired": true, "reason": "permission"]); return
+            emitWindowPosition(running, reason: "permission"); return
         }
         let foreground = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let active = foreground == running.processIdentifier || foreground == parent
@@ -272,6 +302,9 @@ final class HostObserver {
             result["reason"] = "attached"
         } else if cachedProfile != nil {
             cachedProfile = nil; nextScan = .distantPast; scanQueue.removeAll(); scanVisited = 0
+        }
+        if result["anchored"] as? Bool != true {
+            emitWindowPosition(running, reason: "profile_unavailable"); return
         }
         emit(result)
     }

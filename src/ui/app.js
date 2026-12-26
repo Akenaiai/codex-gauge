@@ -171,9 +171,13 @@
   }
   function anchorNotice() {
     if (state.host.platform !== 'darwin' || state.host.anchored) return '';
+    if (state.host.windowFollowing) {
+      if (screenName !== 'settings') return '';
+      return `<div class="notice">${t('正在跟随窗口左下角，可拖动仪表调整。精准定位头像需单独授权。', 'Following the lower-left window edge. Drag the gauge to adjust it. Precise profile anchoring requires permission.')}<button data-action="accessibility">${t('精准跟随设置', 'Set up precise anchoring')}</button><button data-action="mac-menu-only">${t('仅用菜单栏', 'Menu bar only')}</button></div>`;
+    }
     if (!state.settings.macAnchorEnabled && screenName !== 'settings') return '';
     if (!state.settings.macAnchorEnabled && state.host.menuReading) {
-      return `<div class="notice">${t('菜单栏正在显示剩余额度。头像跟随为可选功能。', 'Remaining quota is in the menu bar. Profile anchoring is optional.')}<button data-action="accessibility">${t('设置头像跟随', 'Set up anchoring')}</button></div>`;
+      return `<div class="notice">${t('菜单栏正在显示剩余额度。头像跟随为可选功能。', 'Remaining quota is in the menu bar. Profile anchoring is optional.')}<button data-action="mac-window-follow">${t('跟随窗口', 'Follow window')}</button></div>`;
     }
     const reason = ({ observer_failed: t('头像定位模块未能载入，请重新打开刻度。', 'The profile module could not load. Restart Gauge.'), background: t('窗口回到前台后，仪表会重新贴在头像上方。', 'The gauge reattaches when the window returns to the foreground.'), window_unavailable: t('尚未取得 Codex 主窗口，请先打开主窗口。', 'The Codex main window is unavailable. Open the main window.'), minimized: t('Codex 已最小化，还原后恢复跟随。', 'Restore Codex to resume anchoring.'), profile_unavailable: t('尚未找到头像控件，请确认 Codex 侧边栏已展开。', 'Profile control not found. Make sure the Codex sidebar is expanded.') })[state.host.reason] || t('正在连接头像定位模块。', 'Connecting to the profile observer.');
     return `<div class="notice">${state.host.accessibilityRequired ? `<strong>${esc(state.host.appName || 'Codex Gauge')}</strong><br>${t('菜单栏可直接查看额度。如需头像跟随，将访达中选中的应用拖入系统权限列表，只选 ChatGPT。', 'Quota is available in the menu bar. For anchoring, drag the selected app from Finder to the permissions list and select only ChatGPT.')}<button data-action="accessibility">${t('设置头像跟随', 'Set up anchoring')}</button>` : reason}</div>`;

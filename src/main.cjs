@@ -58,7 +58,7 @@ const nativeDirectory = () => app.isPackaged ? path.join(process.resourcesPath, 
 function state() {
   const credits = center?.state();
   return { ...quota.state(), settings: { ...store.settings, panelFace }, dark: store.settings.theme === 'dark' || store.settings.theme === 'system' && nativeTheme.shouldUseDarkColors,
-    settingsError: store.error, startupError, notificationDelivery: delivery?.state(), host: { menuReading: process.platform === 'darwin' && typeof tray !== 'undefined' && !!tray && !tray.isDestroyed() && !!tray.getTitle(), appName: app.getName?.() || "Codex Gauge", exists: !!host.exists, anchored: !!host.anchored, platform: process.platform, accessibilityRequired: !!host.accessibilityRequired, reason: host.reason },
+    settingsError: store.error, startupError, notificationDelivery: delivery?.state(), host: { menuReading: process.platform === 'darwin' && typeof tray !== 'undefined' && !!tray && !tray.isDestroyed() && !!tray.getTitle(), appName: app.getName?.() || "Codex Gauge", exists: !!host.exists, anchored: !!host.anchored, windowFollowing: !!host.windowFollowing, platform: process.platform, accessibilityRequired: !!host.accessibilityRequired, reason: host.reason },
     resetFeed: resetFeed.state(),creative:creativeSnapshot(credits), update, version: app.getVersion(), demo,
     panelOpen: !!panel?.isVisible(), coding: { cursor, qoder, kilo, kiloBusy, devin, devinBusy, busy: desktopQuotaBusy, rows: codingRows(credits) } };
 }
@@ -110,15 +110,21 @@ function layout() {
   if (!badge || drag) return;
   const settings = store.settings;
   if (process.platform !== 'darwin' && settings.topmost && settings.floating) badge.setBounds(clampRect({ ...settings.floating, width: 52, height: 52 }, areaFor(settings.floating)));
-  else if (host.anchored) {
+  else if (host.anchored || host.windowFollowing) {
     const point = process.platform === 'win32' ? screen.screenToDipPoint({ x: host.x, y: host.y }) : { x: host.x, y: host.y };
-    badge.setBounds(placeBadge({ ...point, footer: host.footer }, areaFor(point), host.footer ? settings.footerOffset : settings.offset));
+    const offset = host.windowFollowing ? settings.windowOffset : host.footer ? settings.footerOffset : settings.offset;
+    const work = areaFor(point);
+    let target = placeBadge({ ...point, footer: host.footer }, work, offset);
+    if (host.windowFollowing && host.windowFrame) {
+      target = clampRect(clampRect(target, host.windowFrame), work);
+    }
+    badge.setBounds(target);
   }
   if (panel.isVisible() && !forcedPanel) panel.setBounds(panelBounds());
 }
 function updateVisibility() {
   if (quitting) return;
-  const visible = demo || host.exists && (host.platform === 'darwin' ? host.anchored && !host.minimized && host.foreground : store.settings.topmost ? (host.anchored || hadAnchor || store.settings.floating) : host.anchored && !host.minimized && host.foreground);
+  const visible = demo || host.exists && (host.platform === 'darwin' ? (host.anchored || host.windowFollowing) && !host.minimized && host.foreground : store.settings.topmost ? (host.anchored || hadAnchor || store.settings.floating) : host.anchored && !host.minimized && host.foreground);
   if (visible) {
     layout();
     const wasVisible = badge.isVisible();
@@ -198,7 +204,7 @@ function save(patch) {
   catch { store.error = true; broadcast(); return { ok: false, error: 'save_failed' }; }
 }
 function resetPosition() {
-  return save({ offset: { x: 0, y: 0 }, footerOffset: { x: 0, y: 0 }, floating: null });
+  return save({ offset: { x: 0, y: 0 }, windowOffset: { x: 0, y: 0 }, footerOffset: { x: 0, y: 0 }, floating: null });
 }
 function macMenuReading(state, now = Date.now()) {
   const snapshot = state?.snapshot;
@@ -223,7 +229,8 @@ function refreshTray() {
     { label: text('额度中心 · 全部 AI 工具', 'Credit center · All AI tools'), click: openCenter },
     ...(process.platform === 'darwin' ? [] : [{ label: text('保持置顶', 'Keep on top'), type: 'checkbox', checked: s.topmost, click: item => save({ topmost: item.checked }) }]),
     ...(process.platform === 'darwin' ? [
-      { label: text('设置头像跟随…', 'Set up profile anchoring…'), click: () => action('accessibility') },
+      ...(!s.macAnchorEnabled ? [{ label: text('跟随 ChatGPT 窗口', 'Follow ChatGPT window'), click: () => action('mac-window-follow') }] : []),
+      { label: text('精准头像跟随设置…', 'Set up precise profile anchoring…'), click: () => action('accessibility') },
       ...(s.macAnchorEnabled ? [{ label: text('仅用菜单栏', 'Menu bar only'), click: () => action('mac-menu-only') }] : [])
     ] : []),
     { label: text('恢复默认位置', 'Reset position'), click: resetPosition },
@@ -308,6 +315,13 @@ async function action(name, value) {
     case 'toggle': if (panel.isVisible() && pinnedPanel) closePanel(); else { pinnedPanel = true; openPanel(true); } break;
     case 'close': closePanel(); updateVisibility(); break;
     case 'credit-center': openCenter(); break;
+    case 'mac-window-follow':
+      if (process.platform === 'darwin') {
+        const result = save({ macAnchorEnabled: true });
+        if (!result.ok) return result;
+        if (!observer) observe();
+      }
+      break;
     case 'mac-menu-only':
       if (process.platform === 'darwin') {
         const result = save({ macAnchorEnabled: false });
@@ -379,7 +393,7 @@ async function action(name, value) {
       const cursor = screen.getCursorScreenPoint();
       const dx = Number.isFinite(value?.dx) ? Math.max(-2000, Math.min(2000, value.dx)) : 0;
       const dy = Number.isFinite(value?.dy) ? Math.max(-2000, Math.min(2000, value.dy)) : 0;
-      const offsetKey = host.footer ? 'footerOffset' : 'offset';
+      const offsetKey = host.windowFollowing ? 'windowOffset' : host.footer ? 'footerOffset' : 'offset';
       drag = { cursor: { x: cursor.x - dx, y: cursor.y - dy }, bounds: badge.getBounds(), offsetKey, offset: store.settings[offsetKey] };
       updateDrag(); dragTimer = setInterval(updateDrag, 16); break;
     }
@@ -444,7 +458,7 @@ function processCreditReminders() {
   }
 }
 function needsMacStartupPanel(settings, host) {
-  return !settings.macAnchorEnabled || !!host.accessibilityRequired || host.reason === 'observer_failed';
+  return !settings.macAnchorEnabled || (!!host.accessibilityRequired && !host.windowFollowing && host.reason !== 'background') || host.reason === 'observer_failed';
 }
 async function start() {
   store = new Store(app.getPath('userData')); quota = new QuotaService(); resetFeed = new ResetFeed({ sources: store.settings.resetNewsSources });
