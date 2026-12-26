@@ -112,9 +112,12 @@ func usesWideFooter(_ r: CGRect) -> Bool {
 }
 
 func approximateFooter(_ frame: CGRect) -> CGPoint {
-    // Window-only mode cannot measure the sidebar. Use the observed 303 pt
-    // layout as the initial position. Its drag offset is stored separately.
-    CGPoint(x: frame.minX + 295, y: frame.maxY - 23)
+    // Estimate only in window-only mode. Leave both footer controls clear,
+    // including the transparent part of the 68 pt pointer target. The
+    // measured AX account row, when available, always takes precedence.
+    let sidebarWidth: CGFloat = 288
+    let trailingControls: CGFloat = 91
+    return CGPoint(x: frame.minX + sidebarWidth - trailingControls, y: frame.maxY - 23)
 }
 
 func validProfile(_ r: CGRect, _ window: CGRect) -> Bool {
@@ -351,7 +354,7 @@ if CommandLine.arguments.contains("--self-test") {
     precondition(usesWideFooter(CGRect(x: 0, y: 0, width: 112, height: 44)))
     precondition(!usesWideFooter(CGRect(x: 0, y: 0, width: 112, height: 46)))
     precondition(!usesWideFooter(CGRect(x: 0, y: 0, width: 38, height: 38)))
-    precondition(approximateFooter(CGRect(x: -800, y: 80, width: 720, height: 620)) == CGPoint(x: -505, y: 677))
+    precondition(approximateFooter(CGRect(x: -800, y: 80, width: 720, height: 620)) == CGPoint(x: -603, y: 677))
     precondition(validProfile(CGRect(x: -1180, y: 760, width: 40, height: 40), CGRect(x: -1200, y: 100, width: 1000, height: 800)))
     precondition(!validProfile(CGRect(x: 100, y: 100, width: 40, height: 40), CGRect(x: 0, y: 0, width: 1000, height: 800)))
     precondition(!validProfile(CGRect(x: 900, y: 750, width: 40, height: 40), CGRect(x: 0, y: 0, width: 1000, height: 800)))

@@ -98,7 +98,7 @@ test('Drags in window mode are independent of the true avatar and stay on the ho
   const {cleanSettings,clampRect}=require('../src/domain.cjs');
   const s=cleanSettings({offset:{x:50,y:4},windowOffset:{x:12,y:-4}});
   const boxes=[];
-  const h={anchored:false,windowFollowing:true,platform:'darwin',footer:true,x:395,y:577,windowFrame:{x:100,y:100,width:800,height:500}};
+  const h={anchored:false,windowFollowing:true,platform:'darwin',footer:true,x:297,y:577,windowFrame:{x:100,y:100,width:800,height:500}};
   const context=vm.createContext({process:{platform:'darwin'},drag:null,store:{settings:s},host:h,placeBadge,clampRect,
     areaFor:()=>({x:0,y:0,width:1920,height:1080}),badge:{setBounds:r=>boxes.push([r.x,r.y])},panel:{isVisible:()=>false}});
   vm.runInContext(source.slice(source.indexOf('function layout()'),source.indexOf('function updateVisibility()')),context);
@@ -106,7 +106,7 @@ test('Drags in window mode are independent of the true avatar and stay on the ho
   h.x+=80;h.windowFrame.x+=80;context.layout();
   s.windowOffset={x:900,y:900};context.layout();
   Object.assign(h,{anchored:true,windowFollowing:false,footer:false,x:218,y:548});context.layout();
-  assert.deepEqual(boxes,[[333,555],[413,555],[912,564],[234,506]]);
+  assert.deepEqual(boxes,[[235,555],[315,555],[912,564],[234,506]]);
 });
 
 test('Mac account row uses the Windows meter size and trailing inset, regardless of display origin', () => {
@@ -115,4 +115,17 @@ test('Mac account row uses the Windows meter size and trailing inset, regardless
   assert.deepEqual(placeBadge(row,work),{x:-1219,y:919,width:68,height:36});
   assert.deepEqual(placeBadge(row,work),placeBadge({...row,compact:false},work));
   assert.deepEqual(placeBadge({...row,footer:false,x:-1435},work),{x:-1440,y:891,width:68,height:36});
+});
+
+test('Mac window estimate clears the entire first control, including when the alert expands', () => {
+  const work = {x:0,y:0,width:1920,height:1080};
+  const box = placeBadge({footer:true,x:197,y:969},work);
+  const firstControl = {x:204.5,width:36};
+  assert.equal(box.x,123);
+  assert.ok(box.x + box.width <= firstControl.x - 13);
+  assert.ok(box.x >= 72 + 32);
+  assert.equal(box.y + box.height/2, 969);
+  assert.equal(box.height,36);
+  // With a measured wider row, preserve its actual trailing position.
+  assert.equal(placeBadge({footer:true,x:295,y:969},work).x,221);
 });
