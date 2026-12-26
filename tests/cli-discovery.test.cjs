@@ -27,3 +27,11 @@ test('a separate Mac profile with empty PATH cannot inherit a system installatio
   t.after(() => fs.rmdirSync(home));
   assert.throws(() => findCli({ PATH: '' }, 'darwin', 'arm64', home), /cli_missing/);
 });
+
+test('Mac live CLI discovery prefers the desktop binary and honors explicit overrides', {skip: process.platform !== 'darwin'}, t => {
+  const paths = ['ChatGPT','Codex'].map(n => '/Applications/' + n + '.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex');
+  const embedded = paths.find(p => {try { fs.accessSync(p, fs.constants.X_OK); return fs.statSync(p).isFile(); } catch {return false;}});
+  if (embedded && !process.env.CODEX_GAUGE_CLI) assert.equal(findCli(), embedded);
+  assert.equal(findCli({CODEX_GAUGE_CLI:process.execPath}, 'darwin'), process.execPath);
+  assert.throws(() => findCli({CODEX_GAUGE_CLI:'/intentionally-missing-override'}, 'darwin'), /cli_missing/);
+});

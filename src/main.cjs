@@ -416,6 +416,9 @@ function processCreditReminders() {
       body: text(`有一张重置卡将在约 ${alert.hours} 小时内到期。`, `A reset credit expires in about ${alert.hours} hours.`), silent: true });
   }
 }
+function needsMacStartupPanel(settings, host) {
+  return !settings.macAnchorEnabled || !!host.accessibilityRequired || host.reason === 'observer_failed';
+}
 async function start() {
   store = new Store(app.getPath('userData')); quota = new QuotaService(); resetFeed = new ResetFeed({ sources: store.settings.resetNewsSources });
   creditSecrets=new CreditSecrets(app.getPath('userData'),safeStorage);
@@ -554,7 +557,13 @@ async function start() {
     if (process.platform === 'win32') observe();
   } else {
     center.start();
-    if (!isolatedCenter && process.platform === 'darwin' && !store.settings.macAnchorEnabled) panel.once('ready-to-show', () => openPanel(true, true));
+    if (!isolatedCenter && process.platform === 'darwin') {
+      // The native observer polls every 150 ms. Offer recovery once at
+      // startup, never on each poll or after the user closes this panel.
+      panel.once('ready-to-show', () => {
+        if (needsMacStartupPanel(store.settings, host)) openPanel(true, true);
+      });
+    }
     if (!isolatedCenter) observe();
     watchdog = setInterval(() => {
       if (['win32', 'darwin'].includes(process.platform) && lastHost && Date.now() - lastHost > 8000) { host = {}; updateVisibility(); observer?.kill(); lastHost = 0; }

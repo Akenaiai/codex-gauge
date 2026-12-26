@@ -12,6 +12,19 @@ function findCli(env = process.env, platform = process.platform, arch = process.
     if (fs.existsSync(env.CODEX_GAUGE_CLI) && !/\.(cmd|bat|ps1)$/i.test(env.CODEX_GAUGE_CLI)) return env.CODEX_GAUGE_CLI;
     throw new Error('cli_missing');
   }
+  // The official Mac desktop app ships its matching CLI. A stale npm
+  // executable can hang before the first RPC. Preserve explicit overrides
+  // and never inspect the system bundle for a synthetic home or test PATH.
+  if (platform === 'darwin' && process.platform === 'darwin' &&
+      home === os.homedir() && env === process.env) {
+    for (const app of ['ChatGPT', 'Codex']) {
+      const candidate = '/Applications/' + app + '.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
+      try {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        if (fs.statSync(candidate).isFile()) return candidate;
+      } catch { /* Continue to ordinary CLI discovery. */ }
+    }
+  }
   const binary = platform === 'win32' ? 'codex.exe' : 'codex';
   const triple = `${arch === 'arm64' ? 'aarch64' : 'x86_64'}-${platform === 'win32' ? 'pc-windows-msvc' : 'apple-darwin'}`;
   const platformPackage = `codex-${platform === 'win32' ? 'win32' : 'darwin'}-${arch}`;

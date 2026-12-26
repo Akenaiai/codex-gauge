@@ -75,3 +75,13 @@ test('Mac reads anchors in the authorized main process without spawning a separa
   assert.equal(reads, 2); assert.equal(context.host.anchored, true);
   context.observer.kill(); assert.equal(stopped, true);
 });
+
+test('Mac restores access to the panel if permission is missing after restart', () => {
+  const start = source.indexOf('function needsMacStartupPanel(');
+  const decide = vm.runInNewContext(source.slice(start, source.indexOf('async function start()', start)) + 'needsMacStartupPanel');
+  assert.equal(decide({macAnchorEnabled:false}, {}), true);
+  assert.equal(decide({macAnchorEnabled:true}, {accessibilityRequired:true, reason:'permission'}), true);
+  assert.equal(decide({macAnchorEnabled:true}, {reason:'observer_failed'}), true);
+  assert.equal(decide({macAnchorEnabled:true}, {anchored:true}), false);
+  assert.equal(decide({macAnchorEnabled:true}, {reason:'background'}), false);
+});
