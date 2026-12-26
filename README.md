@@ -1,8 +1,6 @@
 # Codex Gauge
 
-**Source preview 0.4.9-preview.3** adds a wide-sidebar badge, calendar filters, and selectable Codex and Antigravity reset news. [Changes, permissions and test limits](docs/releases/0.4.9-preview.3.md). The stable Windows download remains 0.4.8.
-
-**Windows 0.4.8** adds a 24-hour weekly quota reminder, a Coding tools panel and opt-in BigModel Coding Plan queries. [Download](https://github.com/Akenaiai/codex-gauge/releases/tag/v0.4.8) · [Release notes](docs/releases/0.4.8.md)
+**Codex Gauge 0.4.9** supports Windows x64 and Apple Silicon Macs. See [changes and verification](docs/releases/0.4.9.md) and [published downloads](https://github.com/Akenaiai/codex-gauge/releases/latest).
 
 **Creative expiry reminders:** [Creative credit expiry reminders](docs/CREATIVE_EXPIRY.md) add a default inclusive 100-credit cutoff, per-platform settings, priority sorting and separate creative/Codex markers.
 
@@ -27,7 +25,7 @@ A desktop AI credit center with a small, precision-styled Codex usage gauge besi
 
 Synthetic example: Suno uses a custom cutoff of 5 credits; the default remains 100. [Reminder rules](docs/CREATIVE_EXPIRY.md).
 
-**macOS source preview** includes a menu bar readout and optional window following. See [setup and verification limits](docs/MAC.md).
+**macOS on Apple Silicon** includes a menu bar readout and optional window following. See [setup and verification limits](docs/MAC.md).
 
 [Visual refresh validation and screenshots](docs/VISUAL_REFRESH.md) · CSS-only implementation in this branch; installer availability follows the release page.
 
@@ -50,7 +48,7 @@ Synthetic example: Suno uses a custom cutoff of 5 credits; the default remains 1
 
 Download the setup executable or portable ZIP from [Releases](https://github.com/Akenaiai/codex-gauge/releases). The app is **not code-signed**. Verify the release source and SHA-256 checksum; do not disable Windows protections.
 
-Choose `Codex.Gauge.Setup.0.4.8.exe` for installation, or fully extract `Codex.Gauge-0.4.8-win.zip` and run `Codex Gauge.exe`. These distributions include the desktop runtime; Node.js is not required. GitHub's **Source code** archive requires the development setup below. The [first-use tutorial](docs/GETTING_STARTED.md) covers checksum comparison, the tray entry, connections and missing-data troubleshooting.
+Choose `Codex.Gauge.Setup.0.4.9.exe` for installation, or fully extract `Codex.Gauge-0.4.9-win.zip` and run `Codex Gauge.exe`. These distributions include the desktop runtime; Node.js is not required. GitHub's **Source code** archive requires the development setup below. The [first-use tutorial](docs/GETTING_STARTED.md) covers checksum comparison, the tray entry, connections and missing-data troubleshooting.
 
 You need Windows 10/11 x64. The original Codex badge additionally needs the Codex desktop app and an installed, signed-in [official Codex CLI](https://github.com/openai/codex). The CLI supplies authentication and current Codex quota data. Keep Codex open for the attached gauge. Other supported providers can use the credit center independently through their own connections; if the profile cannot be located, the tray still opens the panel.
 
@@ -81,11 +79,11 @@ npm start
 
 Windows automatically compiles the small UI Automation observer using the system .NET Framework compiler. It only reads window geometry and the named profile control, and exits when Gauge exits.
 
-### macOS source preview
+### macOS on Apple Silicon
 
 On Apple Silicon, install Xcode Command Line Tools and Node.js with Node-API headers, then use the source commands above. The menu bar shows remaining quota. Choose **Follow ChatGPT window** or **Menu bar only** from its menu.
 
-Window following can estimate the account row position from the window bounds. Drag the badge to adjust for sidebar changes. Precise anchoring requires access to the host controls. Read [Mac setup and verification](docs/MAC.md) before building. This branch ships no macOS download.
+Window following can estimate the account row position from the window bounds. Drag the badge to adjust for sidebar changes. Precise anchoring requires access to the host controls. Read [Mac setup and verification](docs/MAC.md) before building. For a published DMG, open the disk image and drag Codex Gauge into Applications.
 
 ## Develop and verify
 

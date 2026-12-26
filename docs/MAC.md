@@ -1,4 +1,4 @@
-# macOS source preview / Mac 源码预览
+# macOS on Apple Silicon / Apple Silicon Mac
 
 ## Using the menu bar
 
@@ -29,7 +29,7 @@ The local preview uses a separate application ID and an ad hoc signature by defa
 
 ## Verification limits
 
-Apple Silicon checks covered menu actions, quota refresh, visible-window placement and lifecycle fixtures. A local read verified weekly quota availability. The checks do not establish precise Accessibility tracking on a real profile, all display configurations, live provider parity, Intel support, notarization or a public Mac release.
+Apple Silicon checks covered menu actions, quota refresh, visible-window placement and lifecycle fixtures. A local read verified weekly quota availability. The checks do not establish precise Accessibility tracking on a real profile, all display configurations, live provider parity, Intel support or notarization. Check the release page for distribution status.
 
 ---
 
@@ -47,4 +47,4 @@ Apple Silicon checks covered menu actions, quota refresh, visible-window placeme
 
 启停验证使用独立的临时应用。预览构建使用单独的应用标识、偏好目录和启动项名称，默认使用临时签名，重建后可能需要重新授权。预览版仍会检测本机工具。公开示例和测试请使用模拟数据，个人配置、凭据、签名身份和构建产物留在本机。
 
-Apple Silicon 已完成菜单操作、额度刷新、可见窗口定位和模拟宿主启停测试，本机只读查询确认可取得周额度。真实头像精准跟随、不同显示器、第三方服务完整覆盖、Intel 设备与公证仍待验证。本次仅同步源码，未提供 Mac 公开安装包。
+Apple Silicon 已完成菜单操作、额度刷新、可见窗口定位和模拟宿主启停测试，本机只读查询确认可取得周额度。真实头像精准跟随、不同显示器、第三方服务完整覆盖、Intel 设备与公证仍待验证。公开分发状态以发布页为准。

@@ -1,8 +1,6 @@
 # 刻度 · Codex Gauge
 
-**源码预览版 0.4.9-preview.3** 新增宽侧栏读数、日历筛选、可分别选择的 Codex 和 Antigravity 重置消息。[变更、权限与验证范围](docs/releases/0.4.9-preview.3.md)。Windows 稳定下载版仍为 0.4.8。
-
-**Windows 0.4.8** 已加入周额度重置前 24 小时提醒、编程工具面板和用户主动连接的智谱编程套餐查询。[下载安装包](https://github.com/Akenaiai/codex-gauge/releases/tag/v0.4.8) · [版本说明](docs/releases/0.4.8.md)
+**刻度 0.4.9** 支持 Windows x64 与 Apple Silicon Mac。查看[更新与验证说明](docs/releases/0.4.9.md)及[正式下载页](https://github.com/Akenaiai/codex-gauge/releases/latest)。
 
 **创作积分临期提醒：**[创作积分临期提醒](docs/CREATIVE_EXPIRY.zh-CN.md)新增默认 100 积分及以下静音、分平台忽略线、临期置顶，以及独立的创作/Codex 提醒标记。
 
@@ -25,7 +23,7 @@
 
 ![创作积分背面，图中均为合成示例数据](docs/images/creative-expiry-zh.png)
 
-**Mac 源码预览** 支持菜单栏读数和可选窗口跟随。点击[验证范围与使用说明](docs/MAC.md)查看已验证的功能和限制。
+**Mac 使用与构建** 支持菜单栏读数和可选窗口跟随。点击[验证范围与使用说明](docs/MAC.md)查看已验证的功能和限制。
 
 断连时，头像红色到期标记和置顶临期卡保留上次记录的未到期时间，并标明“上次数据”、记录时间及“实际可用情况待刷新确认”；连接恢复后按新数据更新。
 
@@ -50,7 +48,7 @@
 
 从[发布页](https://github.com/Akenaiai/codex-gauge/releases)下载安装程序或绿色 ZIP。当前程序**没有 Windows 代码签名**，请核对来源和 SHA-256，不关闭系统保护。
 
-安装版选 `Codex.Gauge.Setup.0.4.8.exe`；免安装版选 `Codex.Gauge-0.4.8-win.zip`，完整解压后运行 `Codex Gauge.exe`。两者已包含桌面运行环境，不需要另装 Node.js。GitHub 的 **Source code** 压缩包是源码，需要下方的开发环境。[首次使用教程](docs/GETTING_STARTED.zh-CN.md)包含校验方法、托盘入口、连接说明和缺失数据排查。
+安装版选 `Codex.Gauge.Setup.0.4.9.exe`；免安装版选 `Codex.Gauge-0.4.9-win.zip`，完整解压后运行 `Codex Gauge.exe`。两者已包含桌面运行环境，不需要另装 Node.js。GitHub 的 **Source code** 压缩包是源码，需要下方的开发环境。[首次使用教程](docs/GETTING_STARTED.zh-CN.md)包含校验方法、托盘入口、连接说明和缺失数据排查。
 
 需要 Windows 10/11 x64。原 Codex 小仪表还需要 Codex 桌面客户端，以及已经安装并登录的[官方 Codex CLI](https://github.com/openai/codex)，由 CLI 提供本机登录和 Codex 额度数据。打开 Codex 后，仪表会自动跟随账号入口；其他已支持平台可通过自己的连接独立使用额度中心，暂时无法定位头像时仍可从托盘打开。
 
@@ -81,11 +79,11 @@ npm start
 
 Windows 安装依赖时会用系统 .NET Framework 编译小型窗口观察器。它只读窗口几何和已命名的头像控件，随刻度退出。
 
-### Mac 源码预览
+### Mac 使用与构建
 
 在 Apple Silicon Mac 上安装 Xcode 命令行工具及带 Node-API 头文件的 Node.js。运行上面的源码启动命令。应用默认在菜单栏显示剩余额度。可从菜单栏选择「跟随 ChatGPT 窗口」或「仅用菜单栏」。
 
-窗口跟随可按窗口边界估算账号栏位置，侧栏宽度改变时可以拖动调整。精准定位依赖系统对宿主控件的访问许可。请先阅读 [Mac 构建与验证说明](docs/MAC.md)。本分支没有发布 Mac 安装包。
+窗口跟随可按窗口边界估算账号栏位置，侧栏宽度改变时可以拖动调整。精准定位依赖系统对宿主控件的访问许可。请先阅读 [Mac 构建与验证说明](docs/MAC.md)。使用正式发布的 DMG 时，打开磁盘映像并将刻度拖入「应用程序」。
 
 ## 开发与验证
 
