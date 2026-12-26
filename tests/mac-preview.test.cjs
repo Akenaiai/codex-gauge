@@ -15,10 +15,13 @@ test('Mac preview uses separate application and profile identities on a normal l
       if (name.startsWith('node:')) return require(name);
       return {};
     } });
-    assert.deepEqual(calls, [['name', preview ? 'Codex Gauge Preview' : 'Codex Gauge'], ['id', preview ? build.appId : 'com.aken.codexgauge']]);
-    assert.deepEqual(paths, preview ? { userData: '/fixture/Application Support/Codex Gauge Preview', sessionData: '/fixture/Application Support/Codex Gauge Preview' } : {});
+    assert.deepEqual(calls, [['name', preview ? 'Codex Gauge 049' : 'Codex Gauge'], ['id', preview ? build.appId : 'com.aken.codexgauge']]);
+    assert.deepEqual(paths, preview ? { userData: '/fixture/Application Support/Codex Gauge 049', sessionData: '/fixture/Application Support/Codex Gauge 049' } : {});
   }
   assert.equal(build.extraMetadata.gaugePreview, true);
+  assert.equal(build.extraMetadata.gaugeRpcDiagnostics, false);
+  assert.equal(build.productName, 'Codex Gauge 049');
+  assert.equal(build.appId, 'com.aken.codexgauge.preview049');
   assert.equal(build.mac.identity, '-');
   assert.equal(build.publish, null);
 });

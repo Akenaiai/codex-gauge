@@ -172,7 +172,7 @@
   function anchorNotice() {
     if (state.host.platform !== 'darwin' || state.host.anchored) return '';
     const reason = ({ observer_failed: t('头像定位模块未能载入，请重新打开刻度。', 'The profile module could not load. Restart Gauge.'), background: t('窗口回到前台后，仪表会重新贴在头像上方。', 'The gauge reattaches when the window returns to the foreground.'), window_unavailable: t('尚未取得 Codex 主窗口，请先打开主窗口。', 'The Codex main window is unavailable. Open the main window.'), minimized: t('Codex 已最小化，还原后恢复跟随。', 'Restore Codex to resume anchoring.'), profile_unavailable: t('尚未找到头像控件，请确认 Codex 侧边栏已展开。', 'Profile control not found. Make sure the Codex sidebar is expanded.') })[state.host.reason] || t('正在连接头像定位模块。', 'Connecting to the profile observer.');
-    return `<div class="notice">${state.host.accessibilityRequired ? `${t('开启辅助功能后，仪表会自动贴在 Codex 头像上方并跟随窗口。只读取控件名称和位置，不读取聊天内容。', 'Enable Accessibility to attach above the Codex profile and follow its window. Only control labels and geometry are read, never chat text.')}<button data-action="accessibility">${t('开启头像跟随', 'Enable profile anchoring')}</button>` : reason}</div>`;
+    return `<div class="notice">${state.host.accessibilityRequired ? `<strong>${esc(state.host.appName || 'Codex Gauge')}</strong><br>${t('在「系统与 App 保护覆盖」或「辅助功能」中选中本应用。若可选择 App，只选 ChatGPT（Codex）即可。关闭跟随权限也能查额度。', 'Select this app in System & App Protection Override or Accessibility. Choose only ChatGPT (Codex) if available. Quota lookup works without anchoring.')}<button data-action="accessibility">${t('前往系统设置', 'Open System Settings')}</button>` : reason}</div>`;
   }
   function errors() {
     const pair = {

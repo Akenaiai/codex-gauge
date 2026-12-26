@@ -3,9 +3,9 @@
 const { build, version } = require('../package.json');
 module.exports = {
   ...build,
-  appId: 'com.aken.codexgauge.preview',
-  productName: 'Codex Gauge Preview',
-  extraMetadata: { gaugePreview: true, gaugeRpcDiagnostics: true, version },
+  appId: 'com.aken.codexgauge.preview049',
+  productName: 'Codex Gauge 049',
+  extraMetadata: { gaugePreview: true, gaugeRpcDiagnostics: false, version },
   directories: { output: '.local/mac-preview-build' },
   mac: { ...build.mac, identity: '-', timestamp: 'none' },
   publish: null

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, screen, nativeTheme, Tray, Menu, nativeImage, Notification, shell, session, powerMonitor, safeStorage, clipboard, net, systemPreferences } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, nativeTheme, Tray, Menu, nativeImage, Notification, shell, session, powerMonitor, safeStorage, clipboard, net } = require('electron');
 const { spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
 const path = require('node:path');
@@ -24,11 +24,11 @@ const { readDevinQuota } = require('./devin-quota.cjs');
 const creativeExpiryRules=require('./ui/creative-expiry.js');
 const ROOT = path.resolve(__dirname, '..');
 const preview = process.platform === 'darwin' && require('../package.json').gaugePreview === true;
-app.setName(preview ? 'Codex Gauge Preview' : 'Codex Gauge');
-app.setAppUserModelId(preview ? 'com.aken.codexgauge.preview' : 'com.aken.codexgauge');
+app.setName(preview ? 'Codex Gauge 049' : 'Codex Gauge');
+app.setAppUserModelId(preview ? 'com.aken.codexgauge.preview049' : 'com.aken.codexgauge');
 // A parallel Mac build must stay isolated even when opened normally in Finder.
 if (preview) {
-  const profile = path.join(app.getPath('appData'), 'Codex Gauge Preview');
+  const profile = path.join(app.getPath('appData'), 'Codex Gauge 049');
   app.setPath('userData', profile); app.setPath('sessionData', profile);
 }
 const demo = process.argv.includes('--demo');
@@ -58,7 +58,7 @@ const nativeDirectory = () => app.isPackaged ? path.join(process.resourcesPath, 
 function state() {
   const credits = center?.state();
   return { ...quota.state(), settings: { ...store.settings, panelFace }, dark: store.settings.theme === 'dark' || store.settings.theme === 'system' && nativeTheme.shouldUseDarkColors,
-    settingsError: store.error, startupError, notificationDelivery: delivery?.state(), host: { exists: !!host.exists, anchored: !!host.anchored, platform: process.platform, accessibilityRequired: !!host.accessibilityRequired, reason: host.reason },
+    settingsError: store.error, startupError, notificationDelivery: delivery?.state(), host: { appName: app.getName?.() || "Codex Gauge", exists: !!host.exists, anchored: !!host.anchored, platform: process.platform, accessibilityRequired: !!host.accessibilityRequired, reason: host.reason },
     resetFeed: resetFeed.state(),creative:creativeSnapshot(credits), update, version: app.getVersion(), demo,
     panelOpen: !!panel?.isVisible(), coding: { cursor, qoder, kilo, kiloBusy, devin, devinBusy, busy: desktopQuotaBusy, rows: codingRows(credits) } };
 }
@@ -292,7 +292,7 @@ async function action(name, value) {
     case 'credit-center': openCenter(); break;
     case 'accessibility':
       if (process.platform === 'darwin') {
-        systemPreferences.isTrustedAccessibilityClient(true);
+        // Let people select just the host application in System Settings.
         const result = save({ macAnchorEnabled: true });
         if (!result.ok) return result;
         if (!observer) observe();
@@ -429,7 +429,7 @@ async function start() {
   if (!isolatedCenter && !demo) try{const manifest=JSON.parse(fs.readFileSync(path.join(browserExtensionRoot(),'manifest.json'),'utf8'));browserLink=new BrowserLink(app.getPath('userData'),safeStorage,{extensionKey:manifest.key,receive:(record,meta)=>center.acceptBrowserReading(record,meta),paused:()=>!center.enabled,canRead:id=>id!=='tapnow'||!center.records.some(r=>r.provider==='tapnow'&&r.source==='mcp'&&require('./credit-model.cjs').fresh(r))});browserLink.on('state',broadcast);browserLink.on('connected',id=>{if(center.enabled&&!center.stopped)center.refresh(id);});browserLink.on('unavailable',(id,error)=>{if(!quitting)center.browserUnavailable(id,error);});await browserLink.start();}catch{browserLinkError='browser_component_missing';}
 
   delivery = new NotificationDelivery({ store, Notification, open: openNotificationPanel, changed: () => { if (panel) broadcast(); } });
-  startup = createStartup(app, ROOT, undefined, preview ? { label: 'com.aken.codexgauge.preview.follow' } : {});
+  startup = createStartup(app, ROOT, undefined, preview ? { label: 'com.aken.codexgauge.preview049.follow' } : {});
   if (app.isPackaged && !demo && store.settings.autostart) {
     try { await startup.set(true); } catch { startupError = true; }
   }

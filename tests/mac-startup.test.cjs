@@ -60,7 +60,7 @@ macTest('failure after bootstrap stops the new job and restores the previous loa
 });
 
 macTest('preview registration and removal leave the installed service and plist untouched', async () => {
-  const label = 'com.aken.codexgauge.preview.follow';
+  const label = 'com.aken.codexgauge.preview049.follow';
   const f = fixture({ label });
   const formal = path.join(f.home, 'Library/LaunchAgents', LABEL + '.plist');
   fs.mkdirSync(path.dirname(formal), { recursive: true });
