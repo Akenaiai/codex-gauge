@@ -12,6 +12,7 @@ test('Mac preview uses separate application and profile identities on a normal l
     vm.runInNewContext(prelude, { __dirname, process: { platform: 'darwin', argv: [] }, require: name => {
       if (name === 'electron') return { app };
       if (name === '../package.json') return { gaugePreview: preview };
+      if (name === 'node:path') return path.posix;
       if (name.startsWith('node:')) return require(name);
       return {};
     } });

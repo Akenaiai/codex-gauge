@@ -27,7 +27,7 @@ A desktop AI credit center with a small, precision-styled Codex usage gauge besi
 
 Synthetic example: Suno uses a custom cutoff of 5 credits; the default remains 100. [Reminder rules](docs/CREATIVE_EXPIRY.md).
 
-**Windows first.** Windows profile anchoring is implemented. macOS source support is an experimental floating-mode preview, not a tested equivalent of the Windows integration.
+**macOS source preview** includes a menu bar readout and optional window following. See [setup and verification limits](docs/MAC.md).
 
 [Visual refresh validation and screenshots](docs/VISUAL_REFRESH.md) · CSS-only implementation in this branch; installer availability follows the release page.
 
@@ -81,11 +81,11 @@ npm start
 
 Windows automatically compiles the small UI Automation observer using the system .NET Framework compiler. It only reads window geometry and the named profile control, and exits when Gauge exits.
 
-### macOS preview
+### macOS source preview
 
-The same Git commands run the experimental floating gauge on Mac. This version does **not** yet attach above the Mac Codex profile or follow its window lifecycle. It does not request Accessibility permissions. It has not been verified on a Mac; source compatibility is not a claim of completed Mac support. CLI discovery searches PATH, common Homebrew paths and standard npm locations; use `CODEX_GAUGE_CLI` for custom installations.
+On Apple Silicon, install Xcode Command Line Tools and Node.js with Node-API headers, then use the source commands above. The menu bar shows remaining quota. Choose **Follow ChatGPT window** or **Menu bar only** from its menu.
 
-On a Mac, `npm run build:mac` builds a local DMG/ZIP. No Apple signing or notarization is configured. Do not treat a Windows executable as a Mac installer. See [the Mac handoff](docs/MAC.md) for remaining work.
+Window following can estimate the account row position from the window bounds. Drag the badge to adjust for sidebar changes. Precise anchoring requires access to the host controls. Read [Mac setup and verification](docs/MAC.md) before building. This branch ships no macOS download.
 
 ## Develop and verify
 

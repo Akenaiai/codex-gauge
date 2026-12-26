@@ -37,18 +37,37 @@
     "extraResources": [
       {
         "from": ".local/package-resources/mcp",
-        "to": "mcp"
+        "to": "mcp",
+        "filter": [
+          "scripts/gauge-mcp.cjs",
+          "src/catalog.cjs",
+          "src/credit-model.cjs",
+          "src/credit-policies.cjs",
+          "src/credit-date-observations.cjs",
+          "src/credit-user-dates.cjs",
+          "src/ui/credit-cadence.js",
+          "src/ui/creative-expiry.js",
+          "src/workrally-quota.cjs"
+        ]
       },
       {
         "from": "native/bin",
         "to": "native",
         "filter": [
-          "*.exe"
+          "GaugeHost.exe",
+          "GaugeStarter.exe",
+          "CursorUsage.exe",
+          "QoderUsage.exe",
+          "DevinUsage.exe",
+          "WorkRallyUsage.exe"
         ]
       },
       {
         "from": ".local/package-resources/adapters",
-        "to": "adapters"
+        "to": "adapters",
+        "filter": [
+          "relay-credit-bridge.py"
+        ]
       },
       {
         "from": "browser-extension",

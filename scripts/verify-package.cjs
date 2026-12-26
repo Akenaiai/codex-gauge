@@ -20,7 +20,7 @@ function verifyPackage(resources, platform) {
   }
   const external = ['mcp/scripts/gauge-mcp.cjs', 'mcp/src/catalog.cjs', 'mcp/src/credit-model.cjs', 'mcp/src/credit-policies.cjs', 'mcp/src/credit-date-observations.cjs', 'mcp/src/credit-user-dates.cjs', 'mcp/src/ui/credit-cadence.js', 'mcp/src/ui/creative-expiry.js', 'mcp/src/workrally-quota.cjs', 'adapters/relay-credit-bridge.py', 'browser-extension/manifest.json', 'browser-extension/worker.js', 'browser-extension/reader.js', 'browser-extension/popup.html', 'browser-extension/popup.js', 'browser-extension/popup.css', 'browser-extension/icon.png', 'browser-extension/_locales/en/messages.json', 'browser-extension/_locales/zh_CN/messages.json'];
   if (platform === 'darwin') external.push('native/GaugeHostMac.node', 'native/libGaugeHostMac.dylib', 'native/GaugeFollowMac');
-  if (platform === 'win32') external.push('native/GaugeHost.exe', 'native/GaugeStarter.exe');
+  if (platform === 'win32') external.push('native/GaugeHost.exe', 'native/GaugeStarter.exe', 'native/CursorUsage.exe', 'native/QoderUsage.exe', 'native/DevinUsage.exe', 'native/WorkRallyUsage.exe');
   for (const file of external) if (!fs.existsSync(path.join(resources, file))) missing.push(file);
   if (missing.length) throw new Error('Incomplete packaged application:\n' + missing.join('\n'));
   console.log('Packaged application dependency and companion files verified.');

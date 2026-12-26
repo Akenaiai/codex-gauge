@@ -457,6 +457,9 @@ function processCreditReminders() {
       body: text(`有一张重置卡将在约 ${alert.hours} 小时内到期。`, `A reset credit expires in about ${alert.hours} hours.`), silent: true });
   }
 }
+function shouldOpenCenterOnLaunch(platform, onboarded, argv, profile) {
+  return !!profile || argv.includes('--credit-center') || (platform !== 'darwin' && !onboarded);
+}
 function needsMacStartupPanel(settings, host) {
   return !settings.macAnchorEnabled || (!!host.accessibilityRequired && !host.windowFollowing && host.reason !== 'background') || host.reason === 'observer_failed';
 }
@@ -624,7 +627,7 @@ async function start() {
   if (!demo && !isolatedCenter && process.platform === 'win32') desktopQuotaTimer = setInterval(() => { refreshDesktopQuotas(); refreshDevin(); }, 15000);
   if (!demo && !isolatedCenter) kiloTimer = setInterval(refreshKilo, 15000);
   activation.ready();
-  if (process.argv.includes('--credit-center') || centerProfile) openCenter();
+  if (shouldOpenCenterOnLaunch(process.platform, center.onboardingCompleted, process.argv, centerProfile)) openCenter();
   app.on('activate', () => isolatedCenter ? openCenter() : openPanel(true, true));
   if (isolatedCenter) {
     const report = { userData: app.getPath('userData'), isolated: true, toolCount: center.inventory.tools.length, recordCount: center.records.length, nativeObserverStarted: !!observer, modelRequests: false };

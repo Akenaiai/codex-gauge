@@ -93,3 +93,18 @@ test('Mac anchor permission state coexists with the creative face and snapshot',
   assert.equal(state.creative.records[0].provider,'runway');
   assert.equal(state.settings.panelFace,'codex');
 });
+
+test('Windows first launch opens the connection wizard while Mac keeps its menu bar entry', () => {
+  const source = fs.readFileSync('src/main.cjs','utf8');
+  const start = source.indexOf('function shouldOpenCenterOnLaunch(');
+  const end = source.indexOf('function needsMacStartupPanel(',start);
+  assert.ok(start >= 0 && end > start);
+  const open = vm.runInNewContext(source.slice(start,end)+'shouldOpenCenterOnLaunch');
+  assert.equal(open('win32',false,[]),true);
+  assert.equal(open('darwin',false,[]),false);
+  for (const platform of ['win32','darwin']) {
+    assert.equal(open(platform,true,[]),false);
+    assert.equal(open(platform,true,['--credit-center']),true);
+    assert.equal(open(platform,true,[],'fixture'),true);
+  }
+});

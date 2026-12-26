@@ -35,3 +35,17 @@ test('packaging gate rejects missing new MCP modules and browser assets on both 
     return true;
   });
 });
+
+test('shared build staging only includes the listed companion files', async () => {
+  const config = require('../package.json').build;
+  const inputs = config.extraResources.filter(({from}) => from.startsWith('.local/'));
+  assert.deepEqual(inputs.map(x => x.to).sort(), ['adapters', 'mcp']);
+  await require('../scripts/prepare-package.cjs').default();
+  for (const {from, filter} of inputs) {
+    assert.ok(filter.length > 0);
+    for (const name of filter) {
+      assert.match(name, /^[A-Za-z0-9_/-]+[.](cjs|js|py)$/);
+      assert.equal(fs.statSync(path.join(from, name)).isFile(), true);
+    }
+  }
+});
