@@ -43,7 +43,7 @@ function recraftResponse(result){
 }
 async function recraft(options={}){
   const server=officialServer('recraft','https://mcp.recraft.ai/mcp',options);
-  return readOnlyMcp(server,['get_user'],async call=>[recraftRecord(await call('get_user'),await call('get_user'),server)],{...options,decodeResponse:recraftResponse});
+  return readOnlyMcp(server,['get_user'],async call=>[recraftRecord(await call('get_user'),await call('get_user'),server)],{...options,decodeResponse:recraftResponse,reconnectEmptyInventory:true});
 }
 function runwayRecord(before,after,link){
   const team=x=>typeof x?.team?.id==='string'||Number.isSafeInteger(x?.team?.id)?String(x.team.id):null;

@@ -16,11 +16,10 @@ function findCli(env = process.env, platform = process.platform, arch = process.
   const triple = `${arch === 'arm64' ? 'aarch64' : 'x86_64'}-${platform === 'win32' ? 'pc-windows-msvc' : 'apple-darwin'}`;
   const platformPackage = `codex-${platform === 'win32' ? 'win32' : 'darwin'}-${arch}`;
   const pathDirs = (env.PATH || '').split(path.delimiter).filter(Boolean);
-  const roots = [...pathDirs, path.join(home, '.local', 'bin'), ...(platform === 'darwin' ? ['/opt/homebrew/bin', '/usr/local/bin'] : [])];
+  const roots = [...pathDirs, path.join(home, '.local', 'bin'), ...(platform === 'darwin' && home === os.homedir() ? ['/opt/homebrew/bin', '/usr/local/bin'] : [])];
   if (env.APPDATA) roots.push(path.join(env.APPDATA, 'npm'));
   for (const root of roots) {
     const direct = path.join(root, binary);
-    if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return direct;
     for (const base of [path.join(root, 'node_modules'), path.join(root, '..', 'lib', 'node_modules')]) {
       for (const packageRoot of [path.join(base, '@openai', 'codex', 'node_modules', '@openai', platformPackage),
         path.join(base, '@openai', platformPackage), path.join(base, '@openai', 'codex')]) {
@@ -30,6 +29,9 @@ function findCli(env = process.env, platform = process.platform, arch = process.
         }
       }
     }
+    // Prefer the native npm-distributed executable over its Node launcher.
+    // GUI launches should not depend on another JS runtime or launcher lifecycle.
+    if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return direct;
   }
   throw new Error('cli_missing');
 }

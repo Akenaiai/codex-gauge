@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, screen, nativeTheme, Tray, Menu, nativeImage, Notification, shell, session, powerMonitor, safeStorage, clipboard, net } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, nativeTheme, Tray, Menu, nativeImage, Notification, shell, session, powerMonitor, safeStorage, clipboard, net, systemPreferences } = require('electron');
 const { spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
 const path = require('node:path');
@@ -23,12 +23,19 @@ const { readKiloQuota } = require('./kilo-quota.cjs');
 const { readDevinQuota } = require('./devin-quota.cjs');
 const creativeExpiryRules=require('./ui/creative-expiry.js');
 const ROOT = path.resolve(__dirname, '..');
+const preview = process.platform === 'darwin' && require('../package.json').gaugePreview === true;
+app.setName(preview ? 'Codex Gauge Preview' : 'Codex Gauge');
+app.setAppUserModelId(preview ? 'com.aken.codexgauge.preview' : 'com.aken.codexgauge');
+// A parallel Mac build must stay isolated even when opened normally in Finder.
+if (preview) {
+  const profile = path.join(app.getPath('appData'), 'Codex Gauge Preview');
+  app.setPath('userData', profile); app.setPath('sessionData', profile);
+}
 const demo = process.argv.includes('--demo');
 if (demo) app.setPath('userData', path.join(app.getPath('temp'), 'codex-gauge-demo'));
-const centerProfile = process.argv.find(a => a.startsWith('--center-profile='));
+const centerProfile = !app.isPackaged && process.argv.find(a => a.startsWith('--center-profile='));
+const isolatedCenter = !!centerProfile;
 if (centerProfile && !app.isPackaged) app.setPath('userData', path.resolve(centerProfile.slice('--center-profile='.length)));
-app.setName('Codex Gauge');
-app.setAppUserModelId('com.aken.codexgauge');
 const openNotificationPanel = (target='codex') => { if(target==='center'){openCenter();return;}closePanel();pinnedPanel = true; openPanel(true, true);panelFace=target==='creative'?'creative':'codex';broadcast();panel.focus(); };
 const primary = app.requestSingleInstanceLock();
 const activation = primary ? configureActivation({ app, Notification, open: openNotificationPanel, platform: demo ? 'preview' : process.platform }) : null;
@@ -51,7 +58,7 @@ const nativeDirectory = () => app.isPackaged ? path.join(process.resourcesPath, 
 function state() {
   const credits = center?.state();
   return { ...quota.state(), settings: { ...store.settings, panelFace }, dark: store.settings.theme === 'dark' || store.settings.theme === 'system' && nativeTheme.shouldUseDarkColors,
-    settingsError: store.error, startupError, notificationDelivery: delivery?.state(), host: { exists: !!host.exists, anchored: !!host.anchored, platform: process.platform },
+    settingsError: store.error, startupError, notificationDelivery: delivery?.state(), host: { exists: !!host.exists, anchored: !!host.anchored, platform: process.platform, accessibilityRequired: !!host.accessibilityRequired, reason: host.reason },
     resetFeed: resetFeed.state(),creative:creativeSnapshot(credits), update, version: app.getVersion(), demo,
     panelOpen: !!panel?.isVisible(), coding: { cursor, qoder, kilo, kiloBusy, devin, devinBusy, busy: desktopQuotaBusy, rows: codingRows(credits) } };
 }
@@ -102,7 +109,7 @@ function panelBounds() {
 function layout() {
   if (!badge || drag) return;
   const settings = store.settings;
-  if (settings.topmost && settings.floating) badge.setBounds(clampRect({ ...settings.floating, width: 52, height: 52 }, areaFor(settings.floating)));
+  if (process.platform !== 'darwin' && settings.topmost && settings.floating) badge.setBounds(clampRect({ ...settings.floating, width: 52, height: 52 }, areaFor(settings.floating)));
   else if (host.anchored) {
     const point = process.platform === 'win32' ? screen.screenToDipPoint({ x: host.x, y: host.y }) : { x: host.x, y: host.y };
     badge.setBounds(placeBadge({ ...point, footer: host.footer }, areaFor(point), host.footer ? settings.footerOffset : settings.offset));
@@ -111,7 +118,7 @@ function layout() {
 }
 function updateVisibility() {
   if (quitting) return;
-  const visible = demo || host.exists && (store.settings.topmost ? (host.anchored || hadAnchor || store.settings.floating) : host.anchored && !host.minimized && host.foreground);
+  const visible = demo || host.exists && (host.platform === 'darwin' ? host.anchored && !host.minimized && host.foreground : store.settings.topmost ? (host.anchored || hadAnchor || store.settings.floating) : host.anchored && !host.minimized && host.foreground);
   if (visible) {
     layout();
     const wasVisible = badge.isVisible();
@@ -199,7 +206,8 @@ function refreshTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: text('额度中心 · 全部 AI 工具', 'Credit center · All AI tools'), click: openCenter },
     { label: text('查看额度', 'Open gauge'), click: () => { pinnedPanel = true; openPanel(true, true); } },
-    { label: text('保持置顶', 'Keep on top'), type: 'checkbox', checked: s.topmost, click: item => save({ topmost: item.checked }) },
+    ...(process.platform === 'darwin' ? [] : [{ label: text('保持置顶', 'Keep on top'), type: 'checkbox', checked: s.topmost, click: item => save({ topmost: item.checked }) }]),
+    ...(process.platform === 'darwin' ? [{ label: text('开启头像跟随权限', 'Enable profile anchoring'), click: () => action('accessibility') }] : []),
     { label: text('恢复默认位置', 'Reset position'), click: resetPosition },
     { type: 'separator' },
     { label: text('退出刻度', 'Quit Codex Gauge'), click: async () => {
@@ -215,31 +223,46 @@ function updateDrag() {
     y: drag.bounds.y + p.y - drag.cursor.y }, areaFor(p)));
 }
 function observe() {
-  if (process.platform !== 'win32') { host = { exists: true, anchored: false }; updateVisibility(); return; }
+  if (!['win32', 'darwin'].includes(process.platform)) { host = {}; updateVisibility(); return; }
+  if (process.platform === 'darwin' && !store.settings.macAnchorEnabled) {
+    host = { exists: false, anchored: false, platform: 'darwin', accessibilityRequired: true };
+    updateVisibility(); broadcast(); return;
+  }
   const generation = ++hostGeneration;
-  const executable = path.join(nativeDirectory(), 'GaugeHost.exe');
-  const handle = win => win.getNativeWindowHandle().readBigUInt64LE().toString();
-  observer = spawn(executable, [String(process.pid), handle(panel), handle(badge)], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-  const lines = createInterface({ input: observer.stdout });
-  lines.on('line', line => {
+  let failedHandled = false;
+  const accept = line => {
     if (generation !== hostGeneration) return;
-    try {
-      const event = JSON.parse(line);
-      if (event.dismissPanel) {
-        if (panel.isVisible()) { closePanel(); updateVisibility(); }
-        return;
-      }
-      if (demo) return;
-      host = event; lastHost = Date.now(); helperRetries = 0;
-      if (host.anchored) hadAnchor = true; else if (!host.exists) hadAnchor = false;
-      updateVisibility(); broadcast();
-    } catch { }
-  });
+    const event = JSON.parse(line);
+    if (event.dismissPanel) {
+      if (panel.isVisible()) { closePanel(); updateVisibility(); }
+      return;
+    }
+    if (demo) return;
+    host = { ...event, platform: process.platform };
+    lastHost = Date.now(); helperRetries = 0;
+    if (host.anchored) hadAnchor = true; else if (!host.exists) hadAnchor = false;
+    updateVisibility(); broadcast();
+  };
   const failed = () => {
-    if (quitting || demo || generation !== hostGeneration) return;
-    host = {}; lastHost = 0; updateVisibility(); broadcast();
+    if (quitting || generation !== hostGeneration || failedHandled) return;
+    failedHandled = true; observer?.kill(); observer = null;
+    host = { platform: process.platform, reason: 'observer_failed' }; lastHost = 0; updateVisibility(); broadcast();
     if (helperRetries++ < 3) setTimeout(() => { if (!quitting && generation === hostGeneration) observe(); }, 3000);
   };
+  const base = path.join(app.isPackaged ? process.resourcesPath : ROOT, app.isPackaged ? 'native' : 'native/bin');
+  if (process.platform === 'darwin') {
+    try {
+      const addon = require(path.join(base, 'GaugeHostMac.node'));
+      const poll = () => { try { accept(addon.read(process.pid)); } catch { failed(); } };
+      const timer = setInterval(poll, 150);
+      observer = { kill() { clearInterval(timer); addon.stop(); } };
+      poll();
+    } catch { failed(); }
+    return;
+  }
+  const handle = win => win.getNativeWindowHandle().readBigUInt64LE().toString();
+  observer = spawn(path.join(base, 'GaugeHost.exe'), [String(process.pid), handle(panel), handle(badge)], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  createInterface({ input: observer.stdout }).on('line', line => { try { accept(line); } catch { } });
   observer.once('error', failed); observer.once('exit', failed);
 }
 async function checkUpdate() {
@@ -267,6 +290,15 @@ async function action(name, value) {
     case 'toggle': if (panel.isVisible() && pinnedPanel) closePanel(); else { pinnedPanel = true; openPanel(true); } break;
     case 'close': closePanel(); updateVisibility(); break;
     case 'credit-center': openCenter(); break;
+    case 'accessibility':
+      if (process.platform === 'darwin') {
+        systemPreferences.isTrustedAccessibilityClient(true);
+        const result = save({ macAnchorEnabled: true });
+        if (!result.ok) return result;
+        if (!observer) observe();
+        await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+      }
+      break;
     case 'refresh': await Promise.allSettled([quota.refresh(), resetFeed.refresh()]); break;
     case 'creative-refresh': await Promise.allSettled(creativeQueryTargets(center.state()).map(id=>center.refresh(id,{manual:true})));break;
     case 'coding-refresh':
@@ -303,7 +335,9 @@ async function action(name, value) {
         try { await startup.set(patch.autostart); startupError = false; broadcast(); }
         catch {
           save({ autostart: previousAutostart });
-          try { await startup.set(previousAutostart); } catch { }
+          // Mac registration is transactional and may have restored a legacy helper
+          // whose enabled state was not represented by the old login preference.
+          if (process.platform !== 'darwin') try { await startup.set(previousAutostart); } catch { }
           startupError = true; broadcast(); return { ok: false, error: 'save_failed' };
         }
       }
@@ -385,24 +419,29 @@ function processCreditReminders() {
 async function start() {
   store = new Store(app.getPath('userData')); quota = new QuotaService(); resetFeed = new ResetFeed({ sources: store.settings.resetNewsSources });
   creditSecrets=new CreditSecrets(app.getPath('userData'),safeStorage);
+  const diagnosticOptions = preview && require('../package.json').gaugeRpcDiagnostics === true
+    ? { rpcFactory: require('./rpc-diagnostics.cjs').diagnosticFactory(require('./rpc-diagnostics.cjs').boundedFileTrace(path.join(app.getPath('userData'), 'rpc-stages.jsonl'))) } : {};
   nativeMcp=new NativeMcp(new OAuthVault(app.getPath('userData'),safeStorage),{fetch:(url,options)=>net.fetch(url,{...options,useSessionCookies:false}),openExternal:url=>shell.openExternal(url)});
-  center = new CreditCenter(app.getPath('userData'),{nativeMcp,credentialProvider:id=>creditSecrets.get(id),saveCredential:(id,key)=>creditSecrets.set(id,key),hasCredential:id=>{try{return creditSecrets.has(id);}catch{return false;}},browserState:()=>browserLink?.state()||{enabled:false,error:browserLinkError},browserRefresh:(id,options)=>browserLink?browserLink.requestRead(id,options):Promise.reject(Error('browser_setup_required')),browserControl:()=>browserLink?.syncPause()});
-  try{const manifest=JSON.parse(fs.readFileSync(path.join(browserExtensionRoot(),'manifest.json'),'utf8'));browserLink=new BrowserLink(app.getPath('userData'),safeStorage,{extensionKey:manifest.key,receive:(record,meta)=>center.acceptBrowserReading(record,meta),paused:()=>!center.enabled,canRead:id=>id!=='tapnow'||!center.records.some(r=>r.provider==='tapnow'&&r.source==='mcp'&&require('./credit-model.cjs').fresh(r))});browserLink.on('state',broadcast);browserLink.on('connected',id=>{if(center.enabled&&!center.stopped)center.refresh(id);});browserLink.on('unavailable',(id,error)=>{if(!quitting)center.browserUnavailable(id,error);});await browserLink.start();}catch{browserLinkError='browser_component_missing';}
+  center = new CreditCenter(app.getPath('userData'),{...diagnosticOptions,...(isolatedCenter ? {home:app.getPath('userData'),env:{PATH:''},hostTools:[]} : {}),nativeMcp,credentialProvider:id=>creditSecrets.get(id),saveCredential:(id,key)=>creditSecrets.set(id,key),hasCredential:id=>{try{return creditSecrets.has(id);}catch{return false;}},browserState:()=>browserLink?.state()||{enabled:false,error:browserLinkError},browserRefresh:(id,options)=>browserLink?browserLink.requestRead(id,options):Promise.reject(Error('browser_setup_required')),browserControl:()=>browserLink?.syncPause()});
+  if (!isolatedCenter && !demo) try{const manifest=JSON.parse(fs.readFileSync(path.join(browserExtensionRoot(),'manifest.json'),'utf8'));browserLink=new BrowserLink(app.getPath('userData'),safeStorage,{extensionKey:manifest.key,receive:(record,meta)=>center.acceptBrowserReading(record,meta),paused:()=>!center.enabled,canRead:id=>id!=='tapnow'||!center.records.some(r=>r.provider==='tapnow'&&r.source==='mcp'&&require('./credit-model.cjs').fresh(r))});browserLink.on('state',broadcast);browserLink.on('connected',id=>{if(center.enabled&&!center.stopped)center.refresh(id);});browserLink.on('unavailable',(id,error)=>{if(!quitting)center.browserUnavailable(id,error);});await browserLink.start();}catch{browserLinkError='browser_component_missing';}
 
   delivery = new NotificationDelivery({ store, Notification, open: openNotificationPanel, changed: () => { if (panel) broadcast(); } });
-  startup = createStartup(app, ROOT);
+  startup = createStartup(app, ROOT, undefined, preview ? { label: 'com.aken.codexgauge.preview.follow' } : {});
   if (app.isPackaged && !demo && store.settings.autostart) {
     try { await startup.set(true); } catch { startupError = true; }
   }
-  if (process.platform === 'darwin' && !store.settings.floating) {
-    const area = screen.getPrimaryDisplay().workArea; store.settings.topmost = true;
-    store.settings.floating = { x: area.x + area.width - 90, y: area.y + 90 };
+  if (process.platform === 'darwin') store.settings.topmost = false;
+  if (isolatedCenter) {
+    quota.setActive = () => {}; quota.refresh = async () => {};
+    resetFeed.setActive = () => {}; resetFeed.refresh = async () => {};
   }
   session.defaultSession.setPermissionRequestHandler((_w, _p, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   badge = createWindow(52, 52, 'badge'); panel = createWindow(356, 650, 'panel');
   if (process.platform !== 'win32') panel.on('blur', () => { if (panel.isVisible()) closePanel(); });
-  tray = new Tray(nativeImage.createFromPath(path.join(ROOT, 'assets', 'tray.png')));
+  const trayImage = nativeImage.createFromPath(path.join(ROOT, 'assets', process.platform === 'darwin' ? 'GaugeTemplate.png' : 'tray.png'));
+  if (process.platform === 'darwin') trayImage.setTemplateImage(true);
+  tray = new Tray(trayImage);
   refreshTray(); tray.on('click', () => { pinnedPanel = true; openPanel(true, true); });
   ipcMain.handle('gauge:state', event => { if (![badge.webContents, panel.webContents].includes(event.sender)) throw new Error('Unauthorized'); return state(); });
   ipcMain.handle('gauge:action', (event, name, value) => {
@@ -515,18 +554,29 @@ async function start() {
     if (process.platform === 'win32') observe();
   } else {
     center.start();
-    observe();
+    if (!isolatedCenter && process.platform === 'darwin' && !store.settings.macAnchorEnabled) panel.once('ready-to-show', () => openPanel(true, true));
+    if (!isolatedCenter) observe();
     watchdog = setInterval(() => {
-      if (process.platform === 'win32' && lastHost && Date.now() - lastHost > 8000) { observer?.kill(); lastHost = 0; }
+      if (['win32', 'darwin'].includes(process.platform) && lastHost && Date.now() - lastHost > 8000) { host = {}; updateVisibility(); observer?.kill(); lastHost = 0; }
       broadcast();
     }, 2000);
   }
   reminderTimer = setInterval(() => { processCreditReminders(); processResetReminders(); }, 30000);
-  if (!demo && process.platform === 'win32') desktopQuotaTimer = setInterval(() => { refreshDesktopQuotas(); refreshDevin(); }, 15000);
-  if (!demo) kiloTimer = setInterval(refreshKilo, 15000);
+  if (!demo && !isolatedCenter && process.platform === 'win32') desktopQuotaTimer = setInterval(() => { refreshDesktopQuotas(); refreshDevin(); }, 15000);
+  if (!demo && !isolatedCenter) kiloTimer = setInterval(refreshKilo, 15000);
   activation.ready();
-  if (!center.onboardingCompleted || process.argv.includes('--credit-center') || centerProfile) openCenter();
-  app.on('activate', () => openPanel(true, true));
+  if (process.argv.includes('--credit-center') || centerProfile) openCenter();
+  app.on('activate', () => isolatedCenter ? openCenter() : openPanel(true, true));
+  if (isolatedCenter) {
+    const report = { userData: app.getPath('userData'), isolated: true, toolCount: center.inventory.tools.length, recordCount: center.records.length, nativeObserverStarted: !!observer, modelRequests: false };
+    fs.writeFileSync(path.join(app.getPath('userData'), 'acceptance-state.json'), JSON.stringify(report, null, 2));
+  }
 }
-app.on('before-quit', () => { quitting = true; center?.stop(); nativeMcp?.stop(); browserLink?.close(); delivery?.stop(); clearInterval(reminderTimer); clearInterval(watchdog); clearInterval(desktopQuotaTimer); clearInterval(kiloTimer); clearInterval(dragTimer); clearTimeout(leaveTimer); clearTimeout(hoverTimer); quota?.stop(); resetFeed?.stop(); observer?.kill(); tray?.destroy(); });
+app.on('before-quit', () => {
+  // Keyboard/menu quits bypass the tray action. Mac pause is synchronous so the
+  // session marker is durable before teardown, without cancelling native quit.
+  if (process.platform === 'darwin' && store?.settings.autostart && startup) {
+    try { startup.pause(); } catch { }
+  }
+  quitting = true; center?.stop(); nativeMcp?.stop(); browserLink?.close(); delivery?.stop(); clearInterval(reminderTimer); clearInterval(watchdog); clearInterval(desktopQuotaTimer); clearInterval(kiloTimer); clearInterval(dragTimer); clearTimeout(leaveTimer); clearTimeout(hoverTimer); quota?.stop(); resetFeed?.stop(); observer?.kill(); tray?.destroy(); });
 app.on('window-all-closed', () => { if (!quitting) app.quit(); });

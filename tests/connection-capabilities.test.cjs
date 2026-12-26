@@ -9,7 +9,7 @@ function fixture() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gauge-access-'));
   const env = { PATH: path.join(home, 'bin'), APPDATA: path.join(home, 'appdata') };
   fs.mkdirSync(env.PATH); fs.mkdirSync(path.join(home, '.codex'));
-  const options = { home, env, platform: 'win32' };
+  const options = { home, env, platform: 'win32', arch: 'x64' };
   return { home, options, write(name, value='') { const target=path.join(home,name);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,value); },
     binary(name) { fs.writeFileSync(path.join(env.PATH, name+'.exe'), 'synthetic executable presence'); },
     center() { return new CreditCenter(path.join(home,'gauge'), options); } };

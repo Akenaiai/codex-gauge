@@ -3,7 +3,24 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {entriesToml,hash}=require('./catalog.cjs');
 const {Rpc,findCli}=require('./cli.cjs');
 const {value}=require('./credit-model.cjs');
-async function readOnlyMcp(serverName,allowed,read,{home=os.homedir(),env=process.env,platform=process.platform,arch=process.arch,rpcFactory=()=>new Rpc(findCli(env,platform,arch,home)),decodeResponse,allowDisabled=false}={}){
+// Older/current app-server schemas may omit runtimeStatus. A complete tool
+// inventory is sufficient then, but must never override an explicit failure.
+function ready(server, allowed) {
+  return !!server && server.authStatus !== 'notLoggedIn'
+    && (server.runtimeStatus === undefined || server.runtimeStatus === 'connected')
+    && allowed.every(tool => Object.hasOwn(server.tools || {}, tool));
+}
+async function readOnlyMcp(serverName,allowed,read,options={}) {
+  try { return await readOnlyMcpSession(serverName,allowed,read,options); }
+  catch(error) {
+    // An OAuth server can fail during startup without exposing runtimeStatus.
+    // Recraft may reopen one fresh context; repeating the same empty inventory
+    // cannot restart that failed connection. Never retry a known auth failure.
+    if(!options.reconnectEmptyInventory || !error.emptyInventory || error.connectionState?.auth!=='oAuth' || error.connectionState?.runtime!=='unknown')throw error;
+    return readOnlyMcpSession(serverName,allowed,read,options);
+  }
+}
+async function readOnlyMcpSession(serverName,allowed,read,{home=os.homedir(),env=process.env,platform=process.platform,arch=process.arch,rpcFactory=()=>new Rpc(findCli(env,platform,arch,home)),decodeResponse,allowDisabled=false}={}){
   let entries;
   try{entries=entriesToml(fs.readFileSync(path.join(home,'.codex/config.toml'),'utf8'));}catch{throw new Error('cli_missing');}
   if(!entries.some(e=>e.kind==='mcp'&&e.name===serverName&&(allowDisabled||e.enabled)))throw new Error('login_required');
@@ -19,16 +36,30 @@ async function readOnlyMcp(serverName,allowed,read,{home=os.homedir(),env=proces
     const threadId=result?.thread?.id;if(typeof threadId!=='string')throw new Error('invalid_response');
     let server;const deadline=Date.now()+40000;
     do{
-      const status=await rpc.call('mcpServerStatus/list',{threadId,serverName,detail:'toolsAndAuthOnly'},45000);
+      let status;
+      try { status=await rpc.call('mcpServerStatus/list',{threadId,serverName,detail:'toolsAndAuthOnly'},Math.max(1,Math.min(45000,deadline-Date.now()))); }
+      catch(error) {
+        if(error.message==='timeout'&&server?.authStatus==='oAuth'&&Object.keys(server.tools||{}).length===0)break;
+        throw error;
+      }
       server=status.data?.find(s=>s.name===serverName);
-      if(server?.runtimeStatus==='connected'&&Object.keys(server.tools||{}).length)break;
-      if(['authenticationRequired','disabled','failed','cancelled'].includes(server?.runtimeStatus))break;
+      if(ready(server,allowed))break;
+      if(server?.authStatus==='notLoggedIn'||['authenticationRequired','disabled','failed','cancelled'].includes(server?.runtimeStatus))break;
       await new Promise(resolve=>setTimeout(resolve,600));
     }while(Date.now()<deadline);
-    if(server?.runtimeStatus!=='connected'||!allowed.every(tool=>server.tools?.[tool])){const error=new Error(server?.runtimeStatus==='authenticationRequired'||server?.authStatus==='notLoggedIn'?'login_required':'query_failed');error.connectionState={auth:server?.authStatus||'unknown',runtime:server?.runtimeStatus||'unknown'};throw error;}
+    if(!ready(server,allowed)){const error=new Error(server?.runtimeStatus==='authenticationRequired'||server?.authStatus==='notLoggedIn'?'login_required':'query_failed');error.connectionState={auth:server?.authStatus||'unknown',runtime:server?.runtimeStatus||'unknown'};error.emptyInventory=!!server&&Object.keys(server.tools||{}).length===0;throw error;}
     const call=async tool=>{
       if(!allowed.includes(tool))throw new Error('query_failed');
-      const response=await rpc.call('mcpServer/tool/call',{threadId,server:serverName,tool,arguments:{}},45000);
+      const params={threadId,server:serverName,tool,arguments:{}};
+      let response;
+      try { response=await rpc.call('mcpServer/tool/call',params,45000); }
+      catch(error) {
+        // Only fixed, read-only tools reach this point. Recover once from a
+        // transport/RPC failure; never retry auth gating or malformed balances.
+        if(!['timeout','rpc_failed'].includes(error.message))throw error;
+        await new Promise(resolve=>setTimeout(resolve,500));
+        response=await rpc.call('mcpServer/tool/call',params,45000);
+      }
       if(response.isError)throw new Error('query_failed');
       if(decodeResponse)return decodeResponse(response);
       if(response.structuredContent)return response.structuredContent;

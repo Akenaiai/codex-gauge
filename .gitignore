@@ -17,3 +17,10 @@ settings.json
 
 credit-oauth.json
 credit-oauth.json.tmp
+
+native/bin/GaugeHostMac
+native/bin/*.node
+native/bin/*.dylib
+native/bin/GaugeFollowMac
+follow-status.json
+follow-pause.json

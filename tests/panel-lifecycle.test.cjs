@@ -81,3 +81,15 @@ test('hiding Cursor leaves Qoder reads enabled and ambiguous Qoder windows clear
   assert.equal(c.state().coding.qoder.reading, undefined);
   assert.equal(cursorReads, 0);
 });
+
+test('Mac anchor permission state coexists with the creative face and snapshot', () => {
+  const {context:c}=fixture();
+  c.process.platform='darwin';
+  c.host={accessibilityRequired:true,reason:'permission'};
+  c.creativeSnapshot=()=>({records:[{provider:'runway',remaining:12}]});
+  const state=c.state();
+  assert.equal(state.host.accessibilityRequired,true);
+  assert.equal(state.host.reason,'permission');
+  assert.equal(state.creative.records[0].provider,'runway');
+  assert.equal(state.settings.panelFace,'codex');
+});

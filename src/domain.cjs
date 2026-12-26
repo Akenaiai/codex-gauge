@@ -44,7 +44,7 @@ function parseQuota(result, now = Date.now()) {
 
 const RESET_NEWS_SOURCES = Object.freeze(['codex', 'antigravity']);
 const defaults = Object.freeze({ theme: 'system', language: 'zh-CN', topmost: false,
-  autostart: false, notifications: false, resetReminders: true, resetNews: true, resetNewsSources: RESET_NEWS_SOURCES, hideCursor: false, offset: { x: 0, y: 0 }, footerOffset: { x: 0, y: 0 }, floating: null });
+  autostart: false, macAnchorEnabled: false, notifications: false, resetReminders: true, resetNews: true, resetNewsSources: RESET_NEWS_SOURCES, hideCursor: false, offset: { x: 0, y: 0 }, footerOffset: { x: 0, y: 0 }, floating: null });
 function cleanSettings(input = {}) {
   const number = (n, max) => Number.isFinite(n) ? Math.max(-max, Math.min(max, Math.round(n))) : 0;
   const resetNewsSources = Array.isArray(input.resetNewsSources)
@@ -52,7 +52,7 @@ function cleanSettings(input = {}) {
     : [...RESET_NEWS_SOURCES];
   return { theme: ['dark', 'light', 'system'].includes(input.theme) ? input.theme : 'system',
     language: ['en', 'zh-CN'].includes(input.language) ? input.language : 'zh-CN',
-    topmost: input.topmost === true, autostart: input.autostart === true, notifications: input.notifications === true,
+    topmost: input.topmost === true, autostart: input.autostart === true, macAnchorEnabled: input.macAnchorEnabled === true, notifications: input.notifications === true,
     resetReminders: input.resetReminders !== false, resetNews: input.resetNews !== false, resetNewsSources, hideCursor: input.hideCursor === true,
     offset: { x: number(input.offset?.x, 1500), y: number(input.offset?.y, 1500) },
     footerOffset: { x: number(input.footerOffset?.x, 1500), y: number(input.footerOffset?.y, 1500) },
