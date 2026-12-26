@@ -67,6 +67,10 @@ function placeBadge(anchor, workArea, offset = { x: 0, y: 0 }, size = 52) {
     return clampRect({ x: anchor.x - width - 6 + offset.x, y: anchor.y - height / 2 + offset.y,
       width, height }, workArea);
   }
+  if (anchor.compact) {
+    // Narrow Mac rail: keep the short readout above the measured profile or update button.
+    return clampRect({ x: anchor.x - 34 + offset.x, y: anchor.y - 46 + offset.y, width: 68, height: 36 }, workArea);
+  }
   const point = { x: Math.round(anchor.x - size / 2 + offset.x), y: Math.round(anchor.y - size - 10 + offset.y) };
   return clampRect({ ...point, width: size, height: size }, workArea);
 }

@@ -173,7 +173,7 @@
     if (state.host.platform !== 'darwin' || state.host.anchored) return '';
     if (state.host.windowFollowing) {
       if (screenName !== 'settings') return '';
-      return `<div class="notice">${t('正在跟随窗口左下角，可拖动仪表调整。精准定位头像需单独授权。', 'Following the lower-left window edge. Drag the gauge to adjust it. Precise profile anchoring requires permission.')}<button data-action="accessibility">${t('精准跟随设置', 'Set up precise anchoring')}</button><button data-action="mac-menu-only">${t('仅用菜单栏', 'Menu bar only')}</button></div>`;
+      return `<div class="notice">${t('正在按窗口位置估算账号栏，可拖动调整。精准定位需单独授权。', 'Using an estimated account row position. Drag to adjust. Exact positioning requires permission.')}<button data-action="accessibility">${t('精准跟随设置', 'Set up precise anchoring')}</button><button data-action="mac-menu-only">${t('仅用菜单栏', 'Menu bar only')}</button></div>`;
     }
     if (!state.settings.macAnchorEnabled && screenName !== 'settings') return '';
     if (!state.settings.macAnchorEnabled && state.host.menuReading) {

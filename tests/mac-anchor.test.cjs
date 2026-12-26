@@ -17,8 +17,8 @@ test('Mac follows live anchor movement even with a saved legacy floating positio
   context.layout();
   context.host.x = -1400; context.host.y = -200; context.layout();
   assert.deepEqual(positions, [
-    { x: 104, y: 638, width: 52, height: 52 },
-    { x: -1426, y: -262, width: 52, height: 52 }
+    { x: 96, y: 654, width: 68, height: 36 },
+    { x: -1434, y: -246, width: 68, height: 36 }
   ]);
 });
 function visibility(host) {
@@ -98,13 +98,21 @@ test('Drags in window mode are independent of the true avatar and stay on the ho
   const {cleanSettings,clampRect}=require('../src/domain.cjs');
   const s=cleanSettings({offset:{x:50,y:4},windowOffset:{x:12,y:-4}});
   const boxes=[];
-  const h={anchored:false,windowFollowing:true,platform:'darwin',x:138,y:548,windowFrame:{x:100,y:100,width:800,height:500}};
+  const h={anchored:false,windowFollowing:true,platform:'darwin',footer:true,x:395,y:577,windowFrame:{x:100,y:100,width:800,height:500}};
   const context=vm.createContext({process:{platform:'darwin'},drag:null,store:{settings:s},host:h,placeBadge,clampRect,
     areaFor:()=>({x:0,y:0,width:1920,height:1080}),badge:{setBounds:r=>boxes.push([r.x,r.y])},panel:{isVisible:()=>false}});
   vm.runInContext(source.slice(source.indexOf('function layout()'),source.indexOf('function updateVisibility()')),context);
   context.layout();
   h.x+=80;h.windowFrame.x+=80;context.layout();
   s.windowOffset={x:900,y:900};context.layout();
-  Object.assign(h,{anchored:true,windowFollowing:false});context.layout();
-  assert.deepEqual(boxes,[[124,482],[204,482],[928,548],[242,490]]);
+  Object.assign(h,{anchored:true,windowFollowing:false,footer:false,x:218,y:548});context.layout();
+  assert.deepEqual(boxes,[[333,555],[413,555],[912,564],[234,506]]);
+});
+
+test('Mac account row uses the Windows meter size and trailing inset, regardless of display origin', () => {
+  const work={x:-1440,y:0,width:1440,height:960};
+  const row={x:-1145,y:937,footer:true,compact:true};
+  assert.deepEqual(placeBadge(row,work),{x:-1219,y:919,width:68,height:36});
+  assert.deepEqual(placeBadge(row,work),placeBadge({...row,compact:false},work));
+  assert.deepEqual(placeBadge({...row,footer:false,x:-1435},work),{x:-1440,y:891,width:68,height:36});
 });

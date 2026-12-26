@@ -106,6 +106,17 @@ struct UpdateAvoidance {
         }
     }
 }
+func usesWideFooter(_ r: CGRect) -> Bool {
+    // Same account row rule as Windows, in native logical points.
+    r.width >= 112 && r.width >= 2.5 * r.height
+}
+
+func approximateFooter(_ frame: CGRect) -> CGPoint {
+    // Window-only mode cannot measure the sidebar. Use the observed 303 pt
+    // layout as the initial position. Its drag offset is stored separately.
+    CGPoint(x: frame.minX + 295, y: frame.maxY - 23)
+}
+
 func validProfile(_ r: CGRect, _ window: CGRect) -> Bool {
     window.contains(r) && r.width >= 12 && r.width <= min(400, window.width / 2) &&
         r.height >= 12 && r.height <= 100 && r.midX < window.minX + window.width / 2 && r.midY > window.midY
@@ -211,8 +222,10 @@ final class HostObserver {
                   r.width >= 420, r.height >= 320, r.minX.isFinite, r.maxY.isFinite else { continue }
             state["windowFollowing"] = true
             state["reason"] = "window_edge"
-            state["x"] = r.minX + 38
-            state["y"] = r.maxY - 52
+            let point = approximateFooter(r)
+            state["footer"] = true
+            state["x"] = point.x
+            state["y"] = point.y
             state["windowFrame"] = ["x":r.minX, "y":r.minY, "width":r.width, "height":r.height]
             break
         }
@@ -280,6 +293,15 @@ final class HostObserver {
         var result: [String: Any] = ["exists": true, "foreground": active, "minimized": false, "anchored": false, "reason": "profile_unavailable"]
         if let button = cachedProfile, let r = rect(button), validProfile(r, bounds), let anchor = anchorRect(button) {
             let now = ProcessInfo.processInfo.systemUptime
+            if usesWideFooter(r) {
+                result["anchored"] = true
+                result["footer"] = true
+                result["x"] = r.maxX
+                result["y"] = r.midY
+                result["reason"] = "attached"
+                emit(result)
+                return
+            }
             let profileTop = min(r.minY, anchor.minY)
             var liveReliable = true
             let live = cachedUpdate.flatMap { visibleUpdateRect($0, reliable: &liveReliable) }
@@ -325,6 +347,11 @@ public func gaugeHostStop() { nodeHostObserver = nil }
 struct GaugeHostMain {
 static func main() {
 if CommandLine.arguments.contains("--self-test") {
+    precondition(usesWideFooter(CGRect(x: 8, y: 923, width: 287, height: 32)))
+    precondition(usesWideFooter(CGRect(x: 0, y: 0, width: 112, height: 44)))
+    precondition(!usesWideFooter(CGRect(x: 0, y: 0, width: 112, height: 46)))
+    precondition(!usesWideFooter(CGRect(x: 0, y: 0, width: 38, height: 38)))
+    precondition(approximateFooter(CGRect(x: -800, y: 80, width: 720, height: 620)) == CGPoint(x: -505, y: 677))
     precondition(validProfile(CGRect(x: -1180, y: 760, width: 40, height: 40), CGRect(x: -1200, y: 100, width: 1000, height: 800)))
     precondition(!validProfile(CGRect(x: 100, y: 100, width: 40, height: 40), CGRect(x: 0, y: 0, width: 1000, height: 800)))
     precondition(!validProfile(CGRect(x: 900, y: 750, width: 40, height: 40), CGRect(x: 0, y: 0, width: 1000, height: 800)))

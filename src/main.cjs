@@ -114,7 +114,7 @@ function layout() {
     const point = process.platform === 'win32' ? screen.screenToDipPoint({ x: host.x, y: host.y }) : { x: host.x, y: host.y };
     const offset = host.windowFollowing ? settings.windowOffset : host.footer ? settings.footerOffset : settings.offset;
     const work = areaFor(point);
-    let target = placeBadge({ ...point, footer: host.footer }, work, offset);
+    let target = placeBadge({ ...point, footer: host.footer, compact: process.platform === 'darwin' }, work, offset);
     if (host.windowFollowing && host.windowFrame) {
       target = clampRect(clampRect(target, host.windowFrame), work);
     }
@@ -481,7 +481,8 @@ async function start() {
   }
   session.defaultSession.setPermissionRequestHandler((_w, _p, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
-  badge = createWindow(52, 52, 'badge'); panel = createWindow(356, 650, 'panel');
+  badge = process.platform === 'darwin' ? createWindow(68, 36, 'badge') : createWindow(52, 52, 'badge');
+  panel = createWindow(356, 650, 'panel');
   if (process.platform !== 'win32') panel.on('blur', () => { if (panel.isVisible()) closePanel(); });
   const trayImage = nativeImage.createFromPath(path.join(ROOT, 'assets', process.platform === 'darwin' ? 'GaugeTemplate.png' : 'tray.png'));
   if (process.platform === 'darwin') trayImage.setTemplateImage(true);
