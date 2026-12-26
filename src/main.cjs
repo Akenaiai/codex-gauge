@@ -472,7 +472,10 @@ async function start() {
   const trayImage = nativeImage.createFromPath(path.join(ROOT, 'assets', process.platform === 'darwin' ? 'GaugeTemplate.png' : 'tray.png'));
   if (process.platform === 'darwin') trayImage.setTemplateImage(true);
   tray = new Tray(trayImage);
-  refreshTray(); tray.on('click', () => { pinnedPanel = true; openPanel(true, true); });
+  refreshTray();
+  // AppKit dispatches a tray click even when the user dismisses the menu.
+  // On macOS only the selected menu item should open a window.
+  if (process.platform !== 'darwin') tray.on('click', () => { pinnedPanel = true; openPanel(true, true); });
   ipcMain.handle('gauge:state', event => { if (![badge.webContents, panel.webContents].includes(event.sender)) throw new Error('Unauthorized'); return state(); });
   ipcMain.handle('gauge:action', (event, name, value) => {
     if (![badge.webContents, panel.webContents].includes(event.sender) || event.senderFrame !== event.sender.mainFrame || typeof name !== 'string') throw new Error('Unauthorized');

@@ -34,3 +34,25 @@ test('Mac menu uses native status item with no permission API or account text', 
   render();assert.equal(title,'79%');
   state.status='offline';render();assert.equal(title,'');
 });
+
+test('macOS menu dismissal stays closed, explicit selection and Windows click still work', () => {
+  const first = source.indexOf('function refreshTray()');
+  const last = source.indexOf('function updateDrag()', first);
+  const start = source.indexOf('  refreshTray();',source.indexOf('tray = new Tray('));
+  const end = source.indexOf("  ipcMain.handle('gauge:state'",start);
+  assert.ok(first > 0 && last > first && start > 0 && end > start);
+  for (const platform of ['darwin', 'win32']) {
+    let menu, trayClick, opens=0, centers=0;
+    const ctx = {process:{platform},text:(_,en)=>en, store:{settings:{}}, pinnedPanel:false,
+      Menu:{buildFromTemplate:items=>items},
+      tray:{setToolTip(){},setContextMenu(items){menu=items;},on(name,fn){if(name==='click')trayClick=fn;}},
+      openCenter(){centers++}, openPanel(){opens++}, resetPosition(){}};
+    vm.runInNewContext(source.slice(first,last)+source.slice(start,end),ctx);
+    trayClick?.();
+    assert.equal(opens,platform === 'darwin'?0:1);
+    menu.find(i=>i.label==='Open gauge').click();
+    assert.equal(opens,platform === 'darwin'?1:2);
+    menu.find(i=>i.label==='Credit center · All AI tools').click();
+    assert.equal(centers,1);
+  }
+});
