@@ -6,7 +6,10 @@ const MAX_ATTEMPTS = 3, ACK_TIMEOUT = 15000;
 function configureActivation({ app, Notification, open, platform = process.platform }) {
   let ready = false, pending = null;
   const activate = details => { const target=details?.arguments==='gauge:creative'?'creative':details?.arguments==='gauge:center'?'center':'codex';if (ready) open(target); else if(target!=='codex'||!pending)pending = target; };
-  app.on('second-instance', activate);
+  app.on('second-instance', (_event, argv) => {
+    const center = Array.isArray(argv) && argv.includes('--credit-center');
+    activate(center ? { arguments: 'gauge:center' } : undefined);
+  });
   if (platform === 'win32') {
     app.setToastActivatorCLSID(TOAST_CLSID);
     app.whenReady().then(() => {

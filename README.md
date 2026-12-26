@@ -1,5 +1,22 @@
 # Codex Gauge
 
+[简体中文](README.zh-CN.md)
+
+## Install with an agent (current source)
+
+Paste this into an agent that can work on your computer.
+
+```text
+Install Codex Gauge from https://github.com/Akenaiai/codex-gauge using the README agent instructions and open the credit center. Preserve any existing installation and leave sign-in to me.
+```
+
+**Agents** — Follow [installation and verification](docs/AGENT_INSTALL.md#english). Check existing installations and prerequisites, run `npm run install:local` in a clean source checkout and verify launch. Supports Windows x64 and Apple Silicon Macs. The build downloads dependencies and Electron. No Gauge installer is required.
+
+**First run** — Check the platforms on your overview. Pick any missing platform, sign in or copy the setup instruction to your agent, then check again. [Connection guide](docs/NEW_USER_CONNECTIONS.md)
+
+## Manual downloads (released version)
+
+
 **Codex Gauge 0.4.9** · [Release](https://github.com/Akenaiai/codex-gauge/releases/tag/v0.4.9) · [Changes](docs/releases/0.4.9.md)
 
 | Platform | Download and install |
@@ -12,7 +29,7 @@
 
 **Windows stable:** [First connections and platform management](docs/NEW_USER_CONNECTIONS.md), including resumable setup and optional membership notes. Included in the 0.4.7 installer.
 
-[简体中文](README.zh-CN.md) · [Downloads](https://github.com/Akenaiai/codex-gauge/releases) · [Source](https://github.com/Akenaiai/codex-gauge)
+[Downloads](https://github.com/Akenaiai/codex-gauge/releases) · [Source](https://github.com/Akenaiai/codex-gauge)
 
 A desktop AI credit center with a small, precision-styled Codex usage gauge beside your profile. See which tools have quota, which are used up and which have approaching deadlines. The original hover panel keeps Codex capacity, resets and reset credits close at hand.
 

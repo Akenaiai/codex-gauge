@@ -51,5 +51,6 @@ def read(pool):
         return {'id': pool, 'error': 'query_failed', 'windows': []}
 
 with ThreadPoolExecutor(max_workers=2) as executor:
-    rows = list(executor.map(read, ('kimi','minimax')))
+    requested = sys.argv[2:] or ['kimi', 'minimax']
+    rows = list(executor.map(read, [name for name in ('kimi','minimax') if name in requested]))
 print(json.dumps(rows, ensure_ascii=True))

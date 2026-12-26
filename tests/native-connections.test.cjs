@@ -197,3 +197,16 @@ test('Kling discovery refuses broader permissions when credit read access is mis
         registration_endpoint: d.authServer + '/register' };
   await assert.rejects(n.discover('kling'), /permission_denied/);
 });
+
+test('an accepted browser callback is not proof of a committed balance or login',async t=>{
+  let response;
+  const {n,vault}=setup(t,{
+    open:async url=>{response=await (await callback(url)).text();},
+    response:async url=>url===definitions.runway.endpoint?json({},403):null
+  });
+  n.begin('runway');await finished(n);
+  assert.match(response,/Authorization received/);
+  assert.doesNotMatch(response,/succeeded|授权成功|synthetic-code/);
+  assert.equal(n.state('runway').error,'permission_denied');
+  assert.equal(vault.selected('runway'),false);
+});

@@ -20,7 +20,7 @@ async function launch(name,centerFlag=false){
  const portFile=path.join(data,'DevToolsActivePort');if(fs.existsSync(portFile))fs.unlinkSync(portFile);
  const log=fs.openSync(path.join(out,name,'process.log'),'a');
  const child=spawn(exe,['--remote-debugging-port=0',`--user-data-dir=${data}`,...(centerFlag?['--credit-center']:[])],{env,windowsHide:true,stdio:['ignore',log,log]});children.push(child);fs.closeSync(log);
- let port;for(let i=0;i<150;i++){const f=path.join(data,'DevToolsActivePort');if(fs.existsSync(f)){port=Number(fs.readFileSync(f,'utf8').split('\n')[0]);break;}if(child.exitCode!==null)throw Error('Packaged process exited early');await delay(100);}
+ let port;for(let i=0;i<150;i++){const f=path.join(data,'DevToolsActivePort');if(fs.existsSync(f)){try{port=Number(fs.readFileSync(f,'utf8').split('\n')[0]);if(port)break;}catch(e){if(!['EBUSY','ENOENT'].includes(e.code))throw e;}}if(child.exitCode!==null)throw Error('Packaged process exited early');await delay(100);}
  if(!port)throw Error('No packaged debugger');
  let targets=[];for(let i=0;i<100;i++){try{targets=await(await fetch(`http://127.0.0.1:${port}/json/list`)).json();}catch{}if(targets.some(t=>t.url.endsWith('/credits.html')))break;await delay(100);}
  const target=targets.find(t=>t.url.endsWith('/credits.html'));if(!target)throw Error('No production center');
@@ -44,15 +44,106 @@ async function main(){
  let a=await launch('blank');let s=await a.state();
  check(s.tools.length===0&&s.records.length===0,'Blank profile inherits no developer accounts, inventory or readings');
  check(await a.js('document.querySelector("#connections-dialog").open'),'First run opens wizard without center flag or CLI');
- await a.click('[data-follow=runway]');await a.click('[data-flow=next]');
+ check(await a.js('document.querySelectorAll(".quick-grid button").length===8 && !document.querySelector(".flow-catalog")'),'Clean first launch shows common tools before full catalog');
+ await a.screenshot('quick-start');
+ await a.click('[data-flow=pick][data-provider=runway]');
  check(await a.js('!!document.querySelector("[data-flow=native-connect]")&&document.querySelector("[data-flow=query]").disabled'),'Independent OAuth offered without tools; query waits for authorization');
  await a.screenshot('packaged-connect-zh');await a.stop();
  a=await launch('blank');s=await a.state();check(s.connectionPreferences.step==='connect'&&s.connectionPreferences.activeProvider==='runway','Interrupted selection and step survive packaged restart');
  await a.click('[data-flow=next]');await a.click('[data-flow=done]');s=await a.state();
  check(s.onboardingCompleted&&s.records.length===0,'Skip membership completes wizard without fabricated quota');
- check(await a.js('document.querySelectorAll(".overview-row.unknown").length===1'),'Chosen unconnected platform is unknown, not zero');
- await a.click('[data-action=onboarding]');await a.click('[data-follow=runway]');await a.click('[data-flow=later]');await a.stop();
+ check(await a.js('document.querySelectorAll(".overview-row").length===0'),'Pending setup stays in the manager without an empty overview row');
+ await a.click('[data-action=onboarding]');await a.click('[data-flow=catalog]');await a.click('[data-follow=runway]');await a.click('[data-flow=later]');await a.stop();
  a=await launch('blank',true);s=await a.state();check(s.tools.find(t=>t.id==='runway').followed===false,'Explicit hiding survives packaged restart');check(await a.js('document.querySelectorAll(".overview-row").length===0'),'Hidden platform stays off overview');await a.stop();
+ a=await launch('guided');
+ await a.click('[data-flow=pick][data-provider=jimeng]');
+ check(await a.js('!!document.querySelector("[data-flow=copy-setup]")'),'Missing Dreamina offers agent handoff');
+ await a.screenshot('quick-jimeng');
+ await a.click('[data-flow=rescan]');
+ check(await a.js('document.querySelector("#flow-error").textContent.includes("暂时无法")'),'Rescan with no tool reports actionable failure');
+ const bin=path.join(a.home,'bin');fs.mkdirSync(bin,{recursive:true});
+ const cli=path.join(bin,'dreamina-canvas.exe'),stub=path.join(out,'Synthetic.cs');
+ fs.writeFileSync(stub,[
+   'using System; using System.IO; class Synthetic { static int Main(string[] args) {',
+   'if (String.Join(" ",args)!="auth account --format json --non-interactive")return 1;',
+   'Console.WriteLine(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"sample.json")));return 0;} }'
+ ].join('\n'));
+ const built=spawnSync(path.join(process.env.SystemRoot,'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),['/nologo','/out:'+cli,stub],{windowsHide:true,encoding:'utf8'});
+ if(built.status!==0)throw Error(built.stdout||'Synthetic CLI failed to compile');
+ const sample=path.join(bin,'sample.json');fs.writeFileSync(sample,JSON.stringify({ok:false,error:{code:'login_required'}}));
+ await a.click('[data-flow=rescan]');
+ for(let i=0;i<50&&(await a.state()).tools.find(t=>t.id==='jimeng').access.query.status!=='login_required';i++)await delay(100);
+ check((await a.state()).tools.find(t=>t.id==='jimeng').access.query.status==='login_required','Installed CLI with no login prompts for sign-in');
+ fs.writeFileSync(sample,JSON.stringify({ok:true,data:{availableCredits:0,userId:'demo'}}));
+ await a.click('[data-flow=rescan]');
+ for(let i=0;i<50&&!(await a.state()).records.length;i++)await delay(100);
+ check((await a.state()).records.some(r=>r.provider==='jimeng'&&r.pools[0].amount===0),'Rescan reads a real zero from the synthetic CLI');
+ await a.click('[data-flow=back]');
+ check(await a.js('document.querySelector(".quick-ready")?.textContent.includes("即梦")'),'Quota result shown on quick start');
+ await a.screenshot('quick-read');
+ await a.click('[data-flow=pick][data-provider=kimi]');
+ check(await a.js('!!document.querySelector("[data-component=console]")'),'Kimi without Relay offers official console');
+ check(await a.js('!!document.querySelector("[data-flow=copy-setup][data-provider=kimi]")'),'Kimi offers local CLI sign-in without Relay');
+ await a.screenshot('quick-kimi');
+ await a.click('[data-flow=manual]');
+ await a.js(`(() => {const f=document.querySelector('#manual-form');f.elements.account.value='Sample';f.elements.amount.value='14';f.elements.unit.value='percent';f.requestSubmit();})()`);
+ await delay(300);
+ check((await a.state()).records.some(r=>r.provider==='kimi'&&r.source==='manual'&&r.pools[0].amount===14),'Kimi manual recovery stored separately');
+ await a.click('[data-flow=back]');
+ await a.click('[data-flow=pick][data-provider=minimax]');
+ check(await a.js('!!document.querySelector("[data-flow=copy-setup][data-provider=minimax]")'),'MiniMax offers mmx without Relay or a pasted key');
+ await a.screenshot('quick-minimax');
+ await a.click('[data-flow=api]');
+ check(await a.js('document.querySelector("#connect-dialog").open && document.querySelector("#connect-dialog").textContent.includes("Subscription Key")'),'MiniMax opens correct subscription form');
+ await a.click('#connect-cancel');await a.click('[data-flow=back]');
+ await a.click('[data-flow=language]');
+ await a.client.call('Emulation.setDeviceMetricsOverride',{width:700,height:560,deviceScaleFactor:1,mobile:false});
+ await a.screenshot('quick-small-en');
+ check(await a.js('document.documentElement.lang==="en" && document.querySelector(".flow-content").scrollWidth<=document.querySelector(".flow-content").clientWidth && document.querySelector("#connections-dialog [data-flow=done]").getBoundingClientRect().bottom<=innerHeight'),'English narrow window keeps overview action visible');
+ await a.click('[data-flow=done]');await a.stop();
+ // Profile with no Python, no Relay, no shell PATH. Simulate the official npm entry points.
+ const localHome=path.join(out,'subscriptions','home');
+ const write=(file,body)=>{const dest=path.join(localHome,file);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,body);};
+ write('.mmx/config.json','{}');write('.kimi-code/config.toml','');
+ write('.mmx-cli/node_modules/mmx-cli/package.json','{"name":"mmx-cli"}');
+ write('.mmx-cli/node_modules/mmx-cli/dist/mmx.mjs',`
+   if(process.argv.slice(2,4).join(" ")!=="quota show")process.exit(2);
+   console.log(JSON.stringify({base_resp:{status_code:0},model_remains:[{model_name:'general',current_interval_status:1,current_interval_remaining_percent:34,end_time:Date.now()+900000}]}));`);
+ write('.kimi-code/node_modules/@moonshot-ai/kimi-code/package.json','{"name":"@moonshot-ai/kimi-code"}');
+ write('.kimi-code/node_modules/@moonshot-ai/kimi-code/dist/main.mjs',`
+   import http from 'node:http';
+   if(process.argv.slice(2).join(" ")!=="web --json --host 127.0.0.1 --port 0")process.exit(2);
+   const server=http.createServer((req,res)=>{
+     if(req.headers.authorization!=='Bearer synthetic-only'||req.method!=='GET')process.exit(3);
+     const info=req.url==='/api/v1/oauth/userinfo';
+     if(!info&&req.url!=='/api/v1/oauth/usage')process.exit(4);
+     res.end(JSON.stringify({code:0,data:info?{kind:'ok',userInfo:{userId:'synthetic-subscriber'}}:{kind:'ok',quota:{usages:{monthCode:{usedRatio:0.25,resetAt:new Date(Date.now()+900000).toISOString()}}}}}));
+   });
+   server.listen(0,'127.0.0.1',()=>console.log(JSON.stringify({origin:'http://127.0.0.1:'+server.address().port,token:'synthetic-only'})));
+   setTimeout(()=>process.exit(1),30000);`);
+ a=await launch('subscriptions');
+ for(let i=0;i<100&&(await a.state()).records.length<2;i++)await delay(100);
+ s=await a.state();
+ for(const [id,amount] of [['kimi',75],['minimax',34]]){
+   const t=s.tools.find(t=>t.id===id);
+   check(t?.followed&&t.access.query.route==='subscription_cli'&&t.records[0]?.pools[0].amount===amount&&!!t.records[0]?.pools[0].resetsAt,id+' automatic packaged CLI reading with no Relay');
+ }
+ check(!/synthetic-only|synthetic-subscriber/.test(JSON.stringify(s)+fs.readFileSync(path.join(a.data,'credit-center.json'),'utf8')),'Temporary Kimi token and raw user id stay out of storage and renderer');
+ await a.screenshot('quick-subscriptions');await a.click('[data-flow=done]');await a.screenshot('subscriptions-overview');
+ await a.js('window.creditCenter.action("badge")');
+ const panelTarget=a.targets.find(t=>t.url.includes('index.html?view=panel'));
+ check(!!panelTarget,'Coding panel target exists');
+ const panelClient=await connect(panelTarget.webSocketDebuggerUrl);
+ try{
+   const evaluate=async expression=>(await panelClient.call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true})).result.value;
+   await evaluate('document.querySelector("#tab-coding").click()');
+   for(let i=0;i<50&&!await evaluate('document.querySelector(".coding-card")!==null');i++)await delay(100);
+   const names=await evaluate('Array.from(document.querySelectorAll(".coding-card .creative-row-top strong"),n=>n.textContent)');
+   check(names?.length===2&&names.includes('Kimi')&&names.includes('MiniMax'),'Only measured coding tools appear on opening the panel');
+   const shot=await panelClient.call('Page.captureScreenshot');
+   fs.writeFileSync(path.join(out,'coding-active-only.png'),Buffer.from(shot.data,'base64'));
+ }finally{panelClient.ws.close();}
+ await a.stop();
  // Construct legacy-shaped data using packaged model, not any real user files.
  const home=path.join(out,'legacy','home'),data=path.join(home,'roaming','codex-gauge');fs.mkdirSync(data,{recursive:true});
  const c=new CreditCenter(data,{home,env:{PATH:''}});c.rescan();
@@ -70,6 +161,7 @@ async function main(){
  check(s.records.find(r=>r.provider==='suno').pools[0].amount===9&&s.records.find(r=>r.provider==='suno').status!=='ready','Failed old amount retained with non-ready status');
  check(s.records.find(r=>r.provider==='minimax').pools[0].amount===null,'Unknown amount remains unknown');
  check(s.rules[record.id+'/effective'].notify===false,'Per-pool reminder choice retained');
+ check(await a.js('!document.querySelector(".overview-row[data-provider=minimax]") && !!document.querySelector(".overview-row[data-provider=runway]")'),'Legacy unmeasured platform hidden while a zero with an explicit date survives');
  await a.screenshot('packaged-legacy-en');
  await a.click('.overview-row[data-provider="suno"] [data-action="details"]');
  await a.click('#tool-dialog [data-action="user-dates"]');

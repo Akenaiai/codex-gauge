@@ -72,7 +72,7 @@ class OAuthVault {
   legacy(id) { const data = this.read(); delete data[id]; const temp = this.file + '.tmp'; fs.mkdirSync(path.dirname(this.file), { recursive: true }); fs.writeFileSync(temp, JSON.stringify(data), { mode: 0o600 }); fs.renameSync(temp, this.file); }
 }
 class NativeMcp extends EventEmitter {
-  constructor(vault, { fetch: request = globalThis.fetch, openExternal, timeout = 20000, authorizationTimeout = 180000 } = {}) {
+  constructor(vault, { fetch: request = globalThis.fetch, openExternal, timeout = 20000, authorizationTimeout = 600000 } = {}) {
     super(); this.vault = vault; this.request = request; this.openExternal = openExternal; this.timeout = timeout; this.authorizationTimeout = authorizationTimeout;
     this.pending = new Map(); this.errors = {}; this.epochs = new Map(); this.refreshes = new Map(); this.stopped = false;
   }
@@ -119,7 +119,7 @@ class NativeMcp extends EventEmitter {
     if (this.pending.has(id)) return;
     const epoch = (this.epochs.get(id) || 0) + 1; this.epochs.set(id, epoch);
     const abort = new AbortController(), pending = { abort, epoch, close: () => {} }; this.pending.set(id, pending); delete this.errors[id]; this.emit('state', id);
-    // Entire flow, including discovery/browser/code exchange, has a deadline.
+    // The clock includes the provider's optional second step to open Gauge.
     const timer = setTimeout(() => { this.errors[id] = 'timeout'; abort.abort(); pending.close(); }, this.authorizationTimeout);
     pending.done = this.authorize(id, pending).catch(e => { if (this.epochs.get(id) === epoch) this.errors[id] ||= ['authorization_cancelled','authorization_denied','timeout','permission_denied','login_required','credential_storage_failed','invalid_response'].includes(e.message) ? e.message : 'query_failed'; })
       .finally(() => { clearTimeout(timer); pending.close(); if (this.pending.get(id) === pending) this.pending.delete(id); this.emit('state', id); });
@@ -137,7 +137,7 @@ class NativeMcp extends EventEmitter {
       if (req.method !== 'GET' || req.headers.host !== new URL(redirect).host || url.origin !== new URL(redirect).origin || url.pathname !== callbackPath || url.searchParams.getAll('state').length !== 1 || url.searchParams.get('state') !== state || url.searchParams.has('iss') && url.searchParams.get('iss') !== metadata.issuer || ['code','error','iss'].some(k => url.searchParams.getAll(k).length > 1)) return deny();
       const code = url.searchParams.get('code'), error = url.searchParams.get('error');
       if ((!opaque(code) && !error) || code && error) return deny();
-      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(error ? 'Authorization cancelled / 授权未完成，请返回刻度查看' : 'Authorization succeeded! You can close this tab and return to Codex Gauge.\n授权成功！可以直接关闭此页面，回到刻度查看最新积分。');
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(error ? 'Authorization cancelled / 授权未完成，请返回刻度查看' : '授权已返回刻度，正在核对额度。请回到刻度，以实际读数为准。\nAuthorization received. Return to Gauge to check the quota result.');
       if (error) rejectCode(Error('authorization_denied')); else resolveCode(code);
       server.close();
     });

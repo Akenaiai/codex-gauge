@@ -111,7 +111,13 @@ function entriesJson(text) {
 function findExecutable(name, { home = os.homedir(), env = process.env, platform = process.platform } = {}) {
   const dirs = [...(env.PATH || '').split(path.delimiter), path.join(home, '.local', 'bin'),
     path.join(home, '.cargo', 'bin'), path.join(home, '.bun', 'bin'), env.APPDATA && path.join(env.APPDATA, 'npm')].filter(Boolean);
+  // GUI launches may miss shell PATH changes. Limit fallbacks to known tools.
+  if (['dreamina','dreamina-canvas'].includes(name)) dirs.push(path.join(home,'bin'));
+  if (name==='kimi') dirs.push(path.join(home,'.kimi-code','bin'));
+  if (platform==='darwin' && home===os.homedir() && env===process.env && ['dreamina','dreamina-canvas','pippit-tool-cli','kimi','minimax'].includes(name))
+    dirs.push('/opt/homebrew/bin','/usr/local/bin');
   for (const dir of [...new Set(dirs)]) for (const ext of platform === 'win32' ? ['.exe', '.cmd', '.ps1', ''] : ['']) {
+    if (['dreamina','dreamina-canvas','pippit-tool-cli','kimi','minimax'].includes(name) && !path.isAbsolute(dir)) continue;
     const file = path.join(dir, name + ext);
     try { if (fs.statSync(file).isFile()) return file; } catch { }
   }
@@ -122,6 +128,7 @@ function findPippitBinary({home=os.homedir(),env=process.env,platform=process.pl
   if(entry&&!/\.(cmd|ps1|bat)$/i.test(entry))return entry;
   const suffix=platform==='win32'?'pippit-tool-cli.exe':'pippit-tool-cli';
   const roots=entry?[path.dirname(entry)]:[];
+  if(env.APPDATA)roots.push(path.join(env.APPDATA,'npm'));
   const fnm=path.join(env.APPDATA||path.join(home,'AppData','Roaming'),'fnm','node-versions');
   try{for(const version of fs.readdirSync(fnm).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true})).slice(0,20))roots.push(path.join(fnm,version,'installation'));}catch{}
   const candidates=roots.map(root=>path.join(root,'node_modules','@pippit-dev','cli','bin',suffix));

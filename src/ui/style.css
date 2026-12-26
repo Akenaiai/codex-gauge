@@ -104,3 +104,7 @@ body.light .micro{background:radial-gradient(circle at 42% 35%,#fff 0,var(--bg) 
 .coding-reset.is-near{padding:2px 5px;color:var(--reset-blue);background:color-mix(in srgb,var(--reset-blue) 12%,transparent)}
 .coding-signals .coding-reset{margin:0}
 .coding-meta{margin:6px 0 0;color:var(--muted);font-size:10px;line-height:1.5}
+
+.optional-readers{margin:8px 0 12px;border-bottom:1px solid var(--line)}
+.optional-readers summary{cursor:pointer;font-size:12px;padding:10px 0;color:var(--muted)}
+.optional-readers summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}

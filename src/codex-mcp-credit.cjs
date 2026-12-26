@@ -60,7 +60,14 @@ async function readOnlyMcpSession(serverName,allowed,read,{home=os.homedir(),env
         await new Promise(resolve=>setTimeout(resolve,500));
         response=await rpc.call('mcpServer/tool/call',params,45000);
       }
-      if(response.isError)throw new Error('query_failed');
+      if(response.isError){
+        // Only classify provider errors in memory. Never log or persist their bodies.
+        const message=JSON.stringify(response.content||[]).slice(0,4096);
+        if(/unauthori[sz]ed|invalid[_ -](?:grant|token)|login[_ -]required|not logged in|\b401\b|需要登录|重新登录|授权已失效/i.test(message))throw Error('login_required');
+        if(/\b403\b|permission[_ -]denied|forbidden|权限不足/i.test(message))throw Error('permission_denied');
+        if(/\b429\b|rate[_ -]limit|too many requests|请求过于频繁/i.test(message))throw Error('rate_limited');
+        throw new Error('query_failed');
+      }
       if(decodeResponse)return decodeResponse(response);
       if(response.structuredContent)return response.structuredContent;
       try{return JSON.parse(response.content.find(c=>c.type==='text').text);}catch{throw new Error('invalid_response');}

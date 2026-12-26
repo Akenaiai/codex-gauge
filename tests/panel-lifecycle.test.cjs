@@ -108,3 +108,13 @@ test('Windows first launch opens the connection wizard while Mac keeps its menu 
     assert.equal(open(platform,true,[],'fixture'),true);
   }
 });
+
+test('opening coding does not contact optional readers by default, explicit switches enable them',async()=>{
+  const {context:c}=fixture();const calls=[];
+  for(const name of ['readCursor','readDevinQuota','readKiloQuota'])c[name]=async()=>{calls.push(name);return {status:'unavailable'};};
+  c.openPanel();await c.action('panel-face','coding');await new Promise(setImmediate);
+  assert.deepEqual(calls,[]);
+  Object.assign(c.store.settings,{showCursor:true,showDevin:true,showKilo:true});
+  await c.action('panel-face','coding');await new Promise(setImmediate);
+  assert.deepEqual(calls.sort(),['readCursor','readDevinQuota','readKiloQuota']);
+});

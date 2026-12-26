@@ -20,3 +20,21 @@
 .detail-connection-actions{border-top:1px solid var(--line);padding:16px 0;display:flex;gap:8px;flex-wrap:wrap}.detail-connection-actions small{color:var(--muted);width:100%;font-size:11px}
 @media(max-width:760px){#connections-dialog{padding:20px}.flow-connected{grid-template-columns:150px minmax(0,1fr);gap:14px}.flow-catalog{grid-template-columns:1fr 1fr}.flow-steps{gap:2px}.flow-steps button{padding:8px 4px}.flow-memberships label{gap:10px}#connections-dialog h2{font-size:22px}}
 @media(max-width:560px){.flow-catalog{grid-template-columns:1fr}.flow-connected{display:block}.flow-platforms{flex-direction:row;overflow:auto;margin-bottom:18px}.flow-platforms button{min-width:145px}.flow-memberships label{grid-template-columns:1fr}.flow-toolbar{flex-wrap:wrap}}
+
+#connections-dialog .setup-heading{margin-bottom:18px}
+.quick-start h3,.flow-connected h3{font-size:14px;margin:14px 0 10px}
+.quick-start .flow-toolbar{margin:20px 0 16px}
+.quick-start .flow-toolbar input{background:var(--bg)}
+.quick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px}
+.quick-grid button{display:grid;gap:6px;align-content:center;text-align:left;min-height:74px;padding:12px 15px;overflow-wrap:anywhere}
+.quick-grid button:hover{background:var(--soft)}
+.quick-grid small{font-size:12px;color:var(--muted)}
+#connections-dialog .quick-ready{display:grid;gap:6px;border-radius:10px;padding:16px;background:var(--soft);color:var(--accent);overflow-wrap:anywhere}
+.quick-ready span{color:var(--ink);line-height:1.7}
+.flow-feedback:not(:empty){color:var(--accent);font-size:13px;line-height:1.6;margin-top:10px}
+.flow-more>summary{font-size:13px;color:var(--accent);cursor:pointer;padding:12px 0}
+#connections-dialog .flow-connected h3:first-child{margin-top:3px}
+#connections-dialog .flow-connected>div{min-width:0}
+#connections-dialog .flow-connected p,.quick-start p{font-size:13px}
+#connections-dialog .flow-platforms button{min-height:62px}
+@media(max-width:760px){#connections-dialog .dialog-actions button{font-size:12px;padding:8px 10px}.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

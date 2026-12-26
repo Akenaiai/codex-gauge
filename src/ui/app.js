@@ -234,7 +234,10 @@
         const active = (Array.isArray(s.resetNewsSources) ? s.resetNewsSources : ['codex', 'antigravity']).includes(id);
         return `<button type="button" class="news-source-chip" data-action="reset-news-source-toggle" data-event="${id}" aria-pressed="${active}">${label}</button>`;
       }).join('')}</div>` : ''}
-      ${toggle('hideCursor', t('隐藏 Cursor', 'Hide Cursor'), t('在编程工具看板中隐藏 Cursor，并暂停读取', 'Hide Cursor in Coding tools and pause its reads'))}
+      <details class="optional-readers"><summary>${t('其他编程工具','Other coding tools')}</summary>
+        ${state.host.platform==='win32'?toggle('showCursor','Cursor',t('读取已打开的用量页','Read the open usage page'))+toggle('showDevin','Devin',t('读取已登录的 Devin CLI','Check the signed-in Devin CLI')):''}
+        ${toggle('showKilo','Kilo',t('查询已登录账号的余额与套餐','Check balance and plans for the signed-in account'))}
+      </details>
       <div class="settings-actions"><button class="text-button" data-action="reset-position">${t('恢复默认位置', 'Reset position')}</button><button class="text-button" data-action="check-update">${t('检查更新', 'Check for updates')}</button><button class="text-button" data-action="source">GitHub ↗</button></div>
       ${state.update.state !== 'idle' ? `<div class="notice">${updateLabel()}${state.update.state === 'available' ? `<br><button class="text-button" data-action="releases">${t('前往下载更新', 'Download update')} ↗</button>` : ''}</div>` : ''}
       <div class="about">Codex Gauge ${esc(state.version)} · MIT<br>${t('本机只读 · 无分析追踪 · 不发送模型请求', 'Local, read-only · No analytics · No model requests')}<br>${t('第三方工具，与 OpenAI 无隶属关系。', 'Independent tool, not affiliated with OpenAI.')}</div>`;
@@ -345,7 +348,12 @@
         ${fetchedAt ? `<p class="coding-meta">${t('上次读取', 'Last read')} · ${esc(updated(fetchedAt))}</p>` : ''}
         ${message ? `<p class="coding-meta">${esc(message)}</p>` : ''}</article>`;
     }
-    const cursorCard = state.settings.hideCursor ? '' : card({ name: 'Cursor', ...reading, stale: cursor.status !== 'ready',
+    const measured = entry => {
+      if(entry.status!=='ready'||!entry.reading)return false;
+      const {pools=[],plans=[],balance}=entry.reading;
+      return balance>0||[...pools,...plans.flatMap(plan=>plan.pools||[])].some(p=>Number.isFinite(p.remaining)&&p.remaining>=0&&p.remaining<=100);
+    };
+    const cursorCard = !state.settings.showCursor || !measured(cursor) ? '' : card({ name: 'Cursor', ...reading, stale: cursor.status !== 'ready',
       hint: data.busy ? t('正在读取…', 'Reading…') : status, message: cursor.status === 'ready' ? '' : instructions });
     const qoderHint = {
       ready: t('客户端读数', 'Desktop reading'), closed: t('Qoder 未打开', 'Qoder is closed'),
@@ -354,11 +362,11 @@
     }[qoder.status];
     const qoderMessage = qoder.status === 'multiple' ? t('请只保留一个 Qoder 用量面板。', 'Leave only one Qoder usage panel open.') :
       ['ready', 'empty'].includes(qoder.status) ? '' : t('在 Qoder 左下角打开「查看我的用量」。', 'Open “View my usage” in the bottom-left corner of Qoder.');
-    const qoderCard = qoder.reading || !['idle', 'unsupported', 'closed'].includes(qoder.status) ? card({
+    const qoderCard = measured(qoder) ? card({
       name: 'Qoder', ...qoder.reading, stale: qoder.status !== 'ready', message: qoderMessage,
       hint: data.busy ? t('正在读取…', 'Reading…') : qoderHint
     }) : '';
-    const kiloCard = ['ready', 'sign_in', 'unavailable'].includes(kilo.status) ? card({
+    const kiloCard = state.settings.showKilo && measured(kilo) ? card({
       name: 'Kilo', ...kilo.reading, stale: data.kiloBusy,
       balanceLabel: kilo.status === 'ready' && !Number.isFinite(kilo.reading?.balance) ?
         t('个人积分余额', 'Personal credit balance') : null,
@@ -369,7 +377,7 @@
       message: kilo.status === 'sign_in' ? t('请在 Kilo 重新登录后刷新。', 'Sign in to Kilo again and refresh.') :
         kilo.reading?.subscriptionsUnavailable ? t('部分订阅信息暂时无法读取。', 'Some subscription data is temporarily unavailable.') : ''
     }) : '';
-    const devinCard = ['ready', 'sign_in', 'unavailable'].includes(devin.status) ? card({
+    const devinCard = state.settings.showDevin && measured(devin) ? card({
       name: 'Devin', ...devin.reading, stale: data.devinBusy,
       balanceLabel: devin.reading ? t('额外用量余额', 'Extra usage balance') : null,
       hint: data.devinBusy ? t('正在刷新…', 'Refreshing…') : {
@@ -393,17 +401,19 @@
       <p class="coding-key">${t('灰色条表示上次读数，不计入提醒。', 'Gray bars show previous readings and are excluded from alerts.')}</p></div>
       <div class="content coding-content">
       ${state.demo ? `<p class="notice demo-label">${t('示例数据', 'Sample data')}</p>` : ''}
-      <div class="creative-list">${cursorCard + qoderCard + devinCard + kiloCard + otherCards || `<p class="notice">${t('暂无可显示的编程额度。', 'No coding quota readings to show.')}</p>`}</div></div>
+      <div class="creative-list">${otherCards + qoderCard + cursorCard + devinCard + kiloCard || `<p class="notice">${t('暂无可显示的编程额度。', 'No coding quota readings to show.')}</p>`}</div></div>
       <footer class="footer"><button class="text-button" data-action="credit-center">${t('额度中心', 'Credit center')} ↗</button>
         <button class="text-button coding-refresh" data-action="coding-refresh" ${data.busy || data.kiloBusy || data.devinBusy || rows.some(row => row.querying) ? 'disabled' : ''}>${icon('refresh')}${t('刷新编程额度', 'Refresh coding quotas')}</button></footer>`;
   }
   function renderPanel(container = app) {
     const previous = container.querySelector('.panel');
+    const readersOpen=previous?.querySelector('.optional-readers')?.open;
     const active = previous?.contains(document.activeElement) ? document.activeElement : null;
     if (previous) panelScroll[previous.dataset.section] = previous.querySelector('.content')?.scrollTop || 0;
     container.innerHTML = panelMarkup();
     const panel = container.querySelector('.panel');
     if (!panel) return;
+    if(readersOpen&&panel.querySelector('.optional-readers'))panel.querySelector('.optional-readers').open=true;
     panel.querySelector('.content').scrollTop = panelScroll[panel.dataset.section] || 0;
     if (active) {
       const { action, event, setting, select } = active.dataset;

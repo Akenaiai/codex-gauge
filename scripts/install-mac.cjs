@@ -153,7 +153,7 @@ async function main() {
     console.log('安装完成 / Installed: ~/Applications/'+name+' · '+pkg.version);
     if (backup) console.log('旧版备份 / Backup: ~/Applications/'+path.basename(backup));
     if (!args.includes('--no-launch')) {
-      const opened=spawnSync('/usr/bin/open',[target],{stdio:'inherit'});
+      const opened=spawnSync('/usr/bin/open',[target,'--args','--credit-center'],{stdio:'inherit'});
       if (opened.status!==0) blocked('安装已完成，请从用户应用目录打开。 / Installed. Open it from your Applications folder.');
     }
   } finally {

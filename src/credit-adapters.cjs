@@ -134,7 +134,7 @@ async function securedApiBalance(provider, options = {}) {
   if(typeof raw.account_ref!=='string'||!raw.response)throw new Error('invalid_response');
   return apiBalance(provider,'ref:'+raw.account_ref,async()=>raw.response);
 }
-async function relay({ home = os.homedir(), env = process.env } = {}) {
+async function relay({ home = os.homedir(), env = process.env, relayProviders=['kimi','minimax'] } = {}) {
   // Reuse the installed companion's query implementation, with before/after
   // identity binding. No scheduler, task dispatch or credential export.
   const plugin = require('./connection-capabilities.cjs').relayInstallation({ home });
@@ -145,7 +145,7 @@ async function relay({ home = os.homedir(), env = process.env } = {}) {
   const bridge = /(?:^|[/\\])app\.asar(?:[/\\]|$)/.test(__dirname)
     ? path.join(process.resourcesPath,'adapters','relay-credit-bridge.py') : path.join(__dirname,'relay-credit-bridge.py');
   if(!fs.existsSync(bridge))throw new Error('relay_unavailable');
-  const raw = await execJson(python, [bridge,plugin], { cwd:plugin,env,timeout:65000 });
+  const raw = await execJson(python, [bridge,plugin,...relayProviders], { cwd:plugin,env,timeout:65000 });
   const rows = Array.isArray(raw) ? raw : raw.pools || raw.quotas;
   if (!Array.isArray(rows)) throw new Error('invalid_response');
   const results = rows.map(row => {

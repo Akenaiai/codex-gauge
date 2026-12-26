@@ -102,6 +102,16 @@ test('failed announcement stays eligible after newsSeen persists, but outages an
   const confirmed = { ...feed, events: feed.events.map(e => ({ ...e, status: 'confirmed' })) };
   assert.equal(newsPlan(confirmed, {}, {}, null, NOW).alerts.length, 0);
 });
+test('reopening an installed app targets the credit center only for its explicit flag', () => {
+  const app = new EventEmitter(), targets = [];
+  const activation = configureActivation({ app, platform: 'darwin', open: target => targets.push(target) });
+  app.emit('second-instance', {}, ['Gauge', '--credit-center']);
+  assert.deepEqual(targets, []);
+  activation.ready();
+  app.emit('second-instance', {}, ['Gauge', '--credit-center']);
+  app.emit('second-instance', {}, ['Gauge', '--credit-center=false']);
+  assert.deepEqual(targets, ['center', 'center', 'codex']);
+});
 test('global activation queues cold-start and early second-instance events until the panel exists', async () => {
   const app = new EventEmitter(); let clsid, handler, opens = 0, initialized = 0;
   app.setToastActivatorCLSID = value => { clsid = value; }; app.whenReady = () => Promise.resolve();

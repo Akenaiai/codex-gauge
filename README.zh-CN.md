@@ -1,5 +1,22 @@
 # 刻度 · Codex Gauge
 
+[English](README.md)
+
+## 让 Agent 安装（当前源码）
+
+把这一句复制给能操作电脑的 Agent。
+
+```text
+帮我从 https://github.com/Akenaiai/codex-gauge 按 README 安装刻度并打开额度中心。已有版本请直接打开，不要覆盖。登录授权交给我。
+```
+
+**给 Agent**　请按 [安装与核验](docs/AGENT_INSTALL.md) 检查系统、已装版本和依赖，在干净源码根目录运行 `npm run install:local`，确认实际打开。支持 Windows x64 和 Apple Silicon Mac。无需手动下载刻度安装包，首次构建会联网获取依赖和运行环境。
+
+**首次使用**　先看「已加入看板」。还缺哪个平台就点它，按提示登录或复制接入指令给 Agent，再点「重新检测并读取」。[接入说明](docs/NEW_USER_CONNECTIONS.zh-CN.md)
+
+## 手动下载（已发布版）
+
+
 **刻度 0.4.9** · [发布页](https://github.com/Akenaiai/codex-gauge/releases/tag/v0.4.9) · [更新说明](docs/releases/0.4.9.md)
 
 | 平台 | 下载与安装 |
@@ -12,7 +29,7 @@
 
 **Windows 稳定版：** [首次连接与平台管理](docs/NEW_USER_CONNECTIONS.zh-CN.md)，支持接续引导与可跳过会员备注。已包含在 0.4.7 安装包中。
 
-[English](README.md) · [下载](https://github.com/Akenaiai/codex-gauge/releases) · [源码](https://github.com/Akenaiai/codex-gauge)
+[下载](https://github.com/Akenaiai/codex-gauge/releases) · [源码](https://github.com/Akenaiai/codex-gauge)
 
 统一查看本机 AI 工具额度的桌面看板，一眼区分有额度、已用尽和临期工具。小仪表跟随 Codex 账号入口，悬停可看剩余额度、重置时间和可用重置卡。
 

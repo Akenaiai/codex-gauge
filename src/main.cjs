@@ -60,7 +60,7 @@ function state() {
   return { ...quota.state(), settings: { ...store.settings, panelFace }, dark: store.settings.theme === 'dark' || store.settings.theme === 'system' && nativeTheme.shouldUseDarkColors,
     settingsError: store.error, startupError, notificationDelivery: delivery?.state(), host: { menuReading: process.platform === 'darwin' && typeof tray !== 'undefined' && !!tray && !tray.isDestroyed() && !!tray.getTitle(), appName: app.getName?.() || "Codex Gauge", exists: !!host.exists, anchored: !!host.anchored, windowFollowing: !!host.windowFollowing, platform: process.platform, accessibilityRequired: !!host.accessibilityRequired, reason: host.reason },
     resetFeed: resetFeed.state(),creative:creativeSnapshot(credits), update, version: app.getVersion(), demo,
-    panelOpen: !!panel?.isVisible(), coding: { cursor, qoder, kilo, kiloBusy, devin, devinBusy, busy: desktopQuotaBusy, rows: codingRows(credits) } };
+    panelOpen: !!panel?.isVisible(), coding: { cursor:store.settings.showCursor?cursor:null, qoder, kilo:store.settings.showKilo?kilo:null, kiloBusy:!!store.settings.showKilo&&kiloBusy, devin:store.settings.showDevin?devin:null, devinBusy:!!store.settings.showDevin&&devinBusy, busy: desktopQuotaBusy, rows: codingRows(credits) } };
 }
 function centerState() { return { ...center.state(), language: store.settings.language, dark: store.settings.theme === 'dark' || store.settings.theme === 'system' && nativeTheme.shouldUseDarkColors }; }
 function broadcast() {
@@ -171,7 +171,7 @@ async function refreshDesktopQuotas() {
   broadcast();
   const executable = name => process.platform === 'win32' ? path.join(nativeDirectory(), name + '.exe') : null;
   const [cursorResult, qoderResult] = await Promise.all([
-    store.settings.hideCursor ? null : readCursor(executable('CursorUsage')),
+    !store.settings.showCursor ? null : readCursor(executable('CursorUsage')),
     readQoder(executable('QoderUsage'))
   ]);
   if (cursorResult) cursor = { ...cursor, ...cursorResult };
@@ -180,7 +180,7 @@ async function refreshDesktopQuotas() {
   if (!quitting) broadcast();
 }
 async function refreshKilo(force = false) {
-  if (kiloBusy || !panel.isVisible() || panelFace !== 'coding' || quitting || demo ||
+  if (!store.settings.showKilo || kiloBusy || !panel.isVisible() || panelFace !== 'coding' || quitting || demo ||
       (!force && Date.now() - kiloCheckedAt < 60000)) return;
   kiloCheckedAt = Date.now();
   kiloBusy = true;
@@ -190,7 +190,7 @@ async function refreshKilo(force = false) {
   if (!quitting) broadcast();
 }
 async function refreshDevin(force = false) {
-  if (process.platform !== 'win32' || devinBusy || !panel.isVisible() || panelFace !== 'coding' || quitting || demo ||
+  if (!store.settings.showDevin || process.platform !== 'win32' || devinBusy || !panel.isVisible() || panelFace !== 'coding' || quitting || demo ||
       (!force && Date.now() - devinCheckedAt < 60_000)) return;
   devinCheckedAt = Date.now();
   devinBusy = true;
@@ -365,7 +365,7 @@ async function action(name, value) {
     case 'settings': {
       if (!value || typeof value !== 'object') return { ok: false };
       const patch = {};
-      for (const key of ['theme', 'language', 'topmost', 'notifications', 'resetReminders', 'resetNews', 'resetNewsSources', 'hideCursor']) if (key in value) patch[key] = value[key];
+      for (const key of ['theme', 'language', 'topmost', 'notifications', 'resetReminders', 'resetNews', 'resetNewsSources', 'showCursor', 'showDevin', 'showKilo']) if (key in value) patch[key] = value[key];
       if ('autostart' in value) {
         if (!app.isPackaged) return { ok: false, error: 'install_first' };
         patch.autostart = value.autostart === true;
@@ -505,6 +505,21 @@ async function start() {
     if (!centerAuthorized(event)) throw new Error('Unauthorized');
     try {
       if (name === 'rescan') center.rescan();
+      else if(name==='detect-connections'){
+        const id=value?.provider;
+        if(id!==undefined && (typeof id!=='string'||!Object.hasOwn(require('./catalog.cjs').providers,id)))return {ok:false};
+        center.rescan();
+        if(!id||id==='codex'){quota.setActive(true);quota.refresh();}
+        if(id!=='codex' && (id?center.inventory.tools.some(t=>t.id===id&&center.access(t).query.canAttempt):center.enabled)){
+          // Don't block the wizard on slow providers. Per-provider updates arrive via credits:state.
+          center.refresh(id,{manual:!!id}).catch(()=>broadcast());
+        }
+      }
+      else if(name==='copy-setup'){
+        const prompt=require('./connection-capabilities.cjs').agentSetup(value?.provider,store.settings.language);
+        if(!prompt)return {ok:false};
+        clipboard.writeText(prompt);
+      }
       else if (name === 'refresh') {
         const id = value?.provider;
         if (id && typeof id !== 'string') return { ok: false };
@@ -517,6 +532,7 @@ async function start() {
       else if(name==='remove-user-dates')center.removeUserDate(value?.id);
       else if(name==='onboarding-complete')center.completeOnboarding();
       else if(name==='connection-preferences')center.setConnectionPreferences(value);
+      else if(name==='recover-previous')await center.restorePrevious(value?.provider);
       else if(name==='native-connection')center.nativeAction(value?.action,value?.provider);
       else if(name==='subscription-route')center.setSubscriptionRoute(value?.provider,value?.route);
       else if(name==='connection-source'){

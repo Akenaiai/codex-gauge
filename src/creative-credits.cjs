@@ -37,7 +37,7 @@ function creativeSnapshot(state={},now=Date.now()){
   const rows=[],disconnected=[];
   const busy=(state.tools||[]).some(t=>(media[t.id]||t.id==='minimax')&&t.querying===true);
   for(const tool of state.tools||[]){
-    if(tool.followed===false)continue;
+    if(tool.followed===false||tool.onBoard===false)continue;
     if(!media[tool.id]&&tool.id!=='minimax')continue;
     const records=(tool.records||[]).map(r=>({...r,pools:r.pools.filter(p=>creativePool(tool.id,p))})).filter(r=>r.pools.length);
     const kinds=media[tool.id]||['video'];
@@ -87,5 +87,5 @@ function creativeSnapshot(state={},now=Date.now()){
     available:rows.filter(r=>r.status==='available').length,empty:rows.filter(r=>r.status==='empty').length,
     unknown:rows.filter(r=>r.status==='unknown').length,enabled:state.enabled!==false,busy};
 }
-function creativeQueryTargets(state){const ids=(state.tools||[]).filter(t=>['xyq','jimeng','workrally','capcut-hub','lovart','suno','runway','kling','recraft','tapnow','ideogram'].includes(t.id)&&t.queryReady).map(t=>t.id);if((state.tools||[]).some(t=>t.id==='minimax'&&t.records?.some(r=>r.pools.some(p=>creativePool('minimax',p)))))ids.push('relay');return ids;}
+function creativeQueryTargets(state){const ids=(state.tools||[]).filter(t=>['xyq','jimeng','workrally','capcut-hub','lovart','suno','runway','kling','recraft','tapnow','ideogram'].includes(t.id)&&t.queryReady).map(t=>t.id);if((state.tools||[]).some(t=>t.id==='minimax'&&t.records?.some(r=>r.pools.some(p=>creativePool('minimax',p)))))ids.push('minimax');return ids;}
 module.exports={creativeSnapshot,creativeQueryTargets,creativePool,creditExpiryCoverage};

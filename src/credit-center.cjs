@@ -6,6 +6,7 @@ const { scan, providers, canonical, hash } = require('./catalog.cjs');
 const { CreditStore } = require('./credit-store.cjs');
 const { cleanRecord, fresh, validateRule, events, expiryAlerts, recoveryAlerts, renewalAlerts } = require('./credit-model.cjs');
 const adapters = require('./credit-adapters.cjs');
+const previousConnection=require('./previous-connection.cjs');
 const {configuredKey}=require('./credit-credentials.cjs');
 const {connectionCatalog,componentCatalog,probeComponents,accessFor}=require('./connection-capabilities.cjs');
 const {cleanPreferences,followed,patchPreferences}=require('./connection-preferences.cjs');
@@ -14,6 +15,20 @@ const {cleanObservations,observationEvents,observationAlerts,applyMonthlyRules,v
 const {validateUserDate,cleanUserDates,activeUserDates,userDateEvents,userDateAlerts}=require('./credit-user-dates.cjs');
 const creativeExpiry=require('./ui/creative-expiry.js');
 const { creditExpiryCoverage } = require('./creative-credits.cjs');
+const recentWindow=30*86400000;
+const measuredPool=p=>p.unit!=='cards'&&!['not_in_plan','unknown'].includes(p.entitlement)&&Number.isFinite(p.amount)&&p.amount>=0;
+function boardEvidence(tool,now=Date.now()){
+  if(!tool.followed)return false;
+  if(tool.userDates.length||[...tool.webDates,...tool.recordedDates].some(d=>d.days>=0))return true;
+  return tool.records.some(r=>{
+    if(r.source==='manual')return true;
+    if(r.pools.some(p=>!['not_in_plan','unknown'].includes(p.entitlement)&&(p.amount>0&&p.expiresAt>now||p.resetsAt>now)))return true;
+    if(!r.pools.some(measuredPool))return false;
+    if(tool.userFollowed||r.source==='browser'&&now-r.fetchedAt<recentWindow)return true;
+    return now-r.fetchedAt<recentWindow&&r.pools.some(p=>measuredPool(p)&&p.amount>0)||
+      !!r.lastPositiveAt&&now-r.lastPositiveAt<recentWindow;
+  });
+}
 const errors = ['cli_missing','login_required','account_changed','timeout','query_failed','invalid_response','invalid_balance','rate_limited','relay_unavailable','storage_failed','credential_storage_failed','invalid_credential','browser_offline','browser_setup_required','page_closed','selection_changed','permission_denied','authorization_pending','authorization_cancelled','authorization_denied'];
 const safeError = e => errors.includes(e?.message) ? e.message : 'query_failed';
 class CreditCenter extends EventEmitter {
@@ -22,7 +37,14 @@ class CreditCenter extends EventEmitter {
     this.providerEpoch=new Map();this.queryRuns=new Map();this.connectRuns=new Map();this.connecting=new Set();
     const data = this.store.data;
     this.creativeExpiry=creativeExpiry.clean(data.creativeExpiry);
-    this.subscriptionRoutes={};if(['direct','relay'].includes(data.subscriptionRoutes?.minimax))this.subscriptionRoutes.minimax=data.subscriptionRoutes.minimax;
+    this.previousConnections={};
+    for(const id of ['kling','tapnow']){
+      const pin=data.previousConnections?.[id];
+      if(typeof pin==='string'&&new RegExp('^'+id+':[a-f0-9]{20}$').test(pin))this.previousConnections[id]=pin;
+    }
+    this.subscriptionRoutes={};
+    for(const id of ['kimi','minimax'])if(['cli','relay'].includes(data.subscriptionRoutes?.[id]))this.subscriptionRoutes[id]=data.subscriptionRoutes[id];
+    if(data.subscriptionRoutes?.minimax==='direct')this.subscriptionRoutes.minimax='direct';
     this.records = [];
     this.dateObservations=cleanObservations(data.dateObservations);
     this.userDates=cleanUserDates(data.userDates);
@@ -33,7 +55,7 @@ class CreditCenter extends EventEmitter {
     for (const r of Array.isArray(data.records) ? data.records : []) try {
       if (r.id !== r.provider + ':' + r.scope || !/^[a-f0-9]{20}$/.test(r.scope)) continue;
       const clean = cleanRecord({ ...r, scope: r.scope });
-      this.records.push(enrichSchedules({ ...clean, id: r.id, scope: r.scope, status: r.source==='browser'&&r.status!=='account_changed'?'offline':['ready','offline','account_changed','stale'].includes(r.status) ? r.status : 'offline', error: r.source==='browser'?'browser_offline':r.error ? 'query_failed' : null }));
+      this.records.push(enrichSchedules({ ...clean, lastPositiveAt:Number.isSafeInteger(r.lastPositiveAt)&&r.lastPositiveAt<=clean.fetchedAt?r.lastPositiveAt:null, id: r.id, scope: r.scope, status: r.source==='browser'&&r.status!=='account_changed'?'offline':['ready','offline','account_changed','stale'].includes(r.status) ? r.status : 'offline', error: r.source==='browser'?'browser_offline':r.error ? 'query_failed' : null }));
     } catch { }
     for(const r of this.records){
       if(r.provider==='zai' && r.source==='relay')r.status='account_changed';
@@ -54,21 +76,24 @@ class CreditCenter extends EventEmitter {
       if(this.stopped)throw Error('authorization_cancelled');
       if(this.store.error)throw Error('storage_failed');
       const verified=rows.map(row=>cleanRecord(row));
-      const old={records:structuredClone(this.records),inventory:structuredClone(this.inventory),preferences:structuredClone(this.connectionPreferences),notices:structuredClone(this.notices),data:structuredClone(this.store.data),status:this.statuses[id]};
+      const old={pins:{...this.previousConnections},records:structuredClone(this.records),inventory:structuredClone(this.inventory),preferences:structuredClone(this.connectionPreferences),notices:structuredClone(this.notices),data:structuredClone(this.store.data),status:this.statuses[id]};
       this.invalidateProvider(id);
+      delete this.previousConnections[id];
       this.retireProvider(id);
       for(const row of verified)this.put(row,false);
       this.ensureTool(id);this.statuses[id]='ready';this.rescan();
-      if(this.store.error){this.records=old.records;this.inventory=old.inventory;this.connectionPreferences=old.preferences;this.notices=old.notices;this.store.data=old.data;if(old.status===undefined)delete this.statuses[id];else this.statuses[id]=old.status;throw Error('storage_failed');}
+      if(this.store.error){this.previousConnections=old.pins;this.records=old.records;this.inventory=old.inventory;this.connectionPreferences=old.preferences;this.notices=old.notices;this.store.data=old.data;if(old.status===undefined)delete this.statuses[id];else this.statuses[id]=old.status;throw Error('storage_failed');}
       this.emit('state');
     });
     options.nativeMcp?.on('disconnected',id=>{
+      delete this.previousConnections[id];
       this.invalidateProvider(id);this.retireProvider(id);this.statuses[id]='login_required';this.persist();this.emit('state');
     });
   }
   persist() {
     this.store.data.creativeExpiry=this.creativeExpiry;
     this.store.data.subscriptionRoutes=this.subscriptionRoutes;
+    this.store.data.previousConnections={...this.previousConnections};
     this.store.data.connectionPreferences=this.connectionPreferences;
     Object.assign(this.store.data, { records: this.records, dateObservations:this.dateObservations,userDates:this.userDates,onboardingCompleted:this.onboardingCompleted,monthlySchedules:this.monthlySchedules,rules: this.rules, notices: this.notices, inventory: this.inventory, customTools:this.customTools,snapshotBindings:this.snapshotBindings, enabled: this.enabled, reminders: this.reminders });
     this.store.data.connectionAccess=Object.fromEntries(this.inventory.tools.map(t=>[t.id,this.access(t)]));
@@ -78,10 +103,11 @@ class CreditCenter extends EventEmitter {
   state() {
     const visibleRecords=require('./tapnow-credit.cjs').visibleRecords(this.records);
     const tools = this.inventory.tools.map(t => {const access=this.access(t);return ({ ...t, nativeConnection:this.options.nativeMcp?.state(t.id),followed:followed(this.connectionPreferences,t.id),userFollowed:this.connectionPreferences.platforms[t.id]?.userChoice===true&&followed(this.connectionPreferences,t.id),membershipInput:this.connectionPreferences.platforms[t.id]?.membership||'unknown', access, canBrowser:['tapnow','ideogram','capcut-hub'].includes(t.id),adapter:access.query.supported,policy:policyFor(t.id),canConnect:['firecrawl','tavily','deepseek','minimax','zai'].includes(t.id),
-      queryReady:access.query.canAttempt,
+      queryReady:access.query.canAttempt,canRestorePrevious:!!this.componentProbe.previous?.[t.id]&&previousConnection.eligible(t.id,this.records),
       userDates:activeUserDates(this.userDates.filter(o=>o.provider===t.id),visibleRecords),recordedDates:userDateEvents(this.userDates.filter(o=>o.provider===t.id),visibleRecords),
-      dateObservations:applyMonthlyRules(this.dateObservations.filter(o=>o.provider===t.id),this.monthlySchedules),webDates:observationEvents(this.dateObservations.filter(o=>o.provider===t.id),Date.now(),this.monthlySchedules),querying: this.busy.has(t.id)||this.connecting.has(t.id) || ['kimi','minimax'].includes(t.id) && this.busy.has('relay'), queryStatus: this.statuses[t.id] || null,
+      dateObservations:applyMonthlyRules(this.dateObservations.filter(o=>o.provider===t.id),this.monthlySchedules),webDates:observationEvents(this.dateObservations.filter(o=>o.provider===t.id),Date.now(),this.monthlySchedules),querying: this.busy.has(t.id)||this.connecting.has(t.id) || access.query.route==='relay' && this.busy.has('relay'), queryStatus: this.statuses[t.id] || null,
       records: visibleRecords.filter(r => r.provider === t.id && r.status !== 'account_changed').map(r => ({ ...r, stale: !fresh(r), rules: Object.fromEntries(Object.entries(this.rules).filter(([key]) => key.startsWith(r.id + '/'))) })) });});
+    for(const tool of tools)tool.onBoard=boardEvidence(tool);
     return { ...this.inventory, tools, connectionPreferences:this.connectionPreferences,connectionCatalog:connectionCatalog().map(p=>({...p,name:providers[p.provider].name,nameEn:({xyq:'Pippit',jimeng:'Dreamina','wanxiang':'Tongyi Wanxiang',quark:'Quark','hailuo-audio':'Hailuo Audio','capcut-hub':'CapCut Hub','kimi-subscription':'Kimi membership','minimax-subscription':'MiniMax Token Plan',ark:'Volcengine Ark',zai:'Z.AI'})[p.provider]||providers[p.provider].name})),connectionComponents:componentCatalog(),onboardingCompleted:this.onboardingCompleted,enabled: this.enabled, reminders: this.reminders, busy: this.busy.size > 0||this.connecting.size>0,
       records: visibleRecords.filter(r => r.status !== 'account_changed').map(r => ({ ...r, stale: !fresh(r) })), rules: this.rules,creativeExpiry:this.creativeExpiry,
       events: [...events(visibleRecords.filter(r => r.status !== 'account_changed'), this.rules),...observationEvents(this.dateObservations,Date.now(),this.monthlySchedules),...userDateEvents(this.userDates,visibleRecords), ...this.notices].sort((a,b) => a.at-b.at),
@@ -89,16 +115,21 @@ class CreditCenter extends EventEmitter {
   }
   access(tool){
     this.componentProbe ||= probeComponents(this.options);
-    const relayEnabled=this.inventory.tools.some(t=>t.id==='agent-relay'&&t.connections.some(c=>c.enabled&&c.evidence==='configured'&&c.kind==='plugin'&&c.source==='Codex'))||this.inventory.tools.some(t=>['kimi','minimax'].includes(t.id)&&t.connections.some(c=>c.enabled&&c.kind==='cli'&&c.evidence==='installed'))||this.records.some(r=>['kimi','minimax'].includes(r.provider)&&r.source==='relay');
+    const relayEnabled=this.inventory.tools.some(t=>t.id==='agent-relay'&&t.connections.some(c=>c.enabled&&c.evidence==='configured'&&c.kind==='plugin'&&c.source==='Codex'))||this.inventory.tools.some(t=>t.id===tool.id&&['kimi','minimax'].includes(t.id)&&t.connections.some(c=>c.enabled&&c.kind==='cli'&&c.evidence==='installed'&&c.source!=='Official CLI'))||this.records.some(r=>r.provider===tool.id&&r.source==='relay')||this.subscriptionRoutes[tool.id]==='relay';
     let hasCredential=false;try{hasCredential=!!this.options.hasCredential?.(tool.id);}catch{}
-    return accessFor(tool,{probe:this.componentProbe,records:require('./tapnow-credit.cjs').visibleRecords(this.records),queryStatus:this.statuses[tool.id]||(['kimi','minimax'].includes(tool.id)?this.statuses.relay:null),browser:this.options.browserState?.(),hasCredential,native:this.options.nativeMcp?.state(tool.id),subscriptionRoute:this.subscriptionRoutes[tool.id],relayEnabled});
+    return accessFor(tool,{probe:this.componentProbe,previousSelected:!!this.previousConnections[tool.id],records:require('./tapnow-credit.cjs').visibleRecords(this.records),queryStatus:this.statuses[tool.id],relayStatus:this.statuses.relay,browser:this.options.browserState?.(),hasCredential,native:this.options.nativeMcp?.state(tool.id),subscriptionRoute:this.subscriptionRoutes[tool.id],relayEnabled});
   }
   rescan() {
     this.componentProbe=probeComponents(this.options);
     this.inventory = scan({ ...this.options, hostTools: this.store.hostInventory() });
+    for(const [id,component] of [['kimi','kimi_desktop'],['kimi','kimi_cli'],['minimax','mmx_cli']]){
+      if(!this.componentProbe.checks[component])continue;
+      this.ensureFollowedTool(id);
+      this.inventory.tools.find(t=>t.id===id).connections.push({kind:component==='kimi_desktop'?'desktop':'cli',source:component==='kimi_desktop'?'Kimi Code Desktop':'Official CLI',label:id==='kimi'?'Kimi Code':'mmx',enabled:true,evidence:'installed'});
+    }
     if(this.componentProbe.checks.codex_cli&&!this.inventory.tools.some(t=>t.id==='codex')){this.ensureTool('codex');this.inventory.tools.find(t=>t.id==='codex').connections=[{kind:'cli',source:'Local CLI installation',label:'Codex',enabled:true,evidence:'installed'}];}
     for(const id of ['firecrawl','tavily','deepseek','minimax','zai'])if(configuredKey(id,this.options)||this.options.hasCredential?.(id)){this.ensureTool(id);const tool=this.inventory.tools.find(t=>t.id===id);if(!tool.connections.some(c=>c.evidence==='credential_reference'))tool.connections.push({kind:'api',source:'Existing local credential',label:id,enabled:true,evidence:'credential_reference'});}
-    for(const id of Object.keys(require('./native-mcp.cjs').definitions))if(this.options.nativeMcp?.state(id)?.selected){this.ensureTool(id);if(!this.options.nativeMcp.state(id).connected)this.retireProvider(id);this.inventory.tools.find(t=>t.id===id).connections.push({kind:'mcp',source:'Gauge native OAuth',label:id,enabled:true,evidence:'credential_reference'});}
+    for(const id of Object.keys(require('./native-mcp.cjs').definitions))if(this.options.nativeMcp?.state(id)?.selected){this.ensureTool(id);if(!this.previousConnections[id]&&!this.options.nativeMcp.state(id).connected)this.retireProvider(id);this.inventory.tools.find(t=>t.id===id).connections.push({kind:'mcp',source:'Gauge native OAuth',label:id,enabled:true,evidence:'credential_reference'});}
     for (const row of this.records){this.ensureTool(row.provider);if(row.source==='browser')this.ensureBrowserTool(row.provider);}
     for(const row of this.userDates)this.ensureUserDateTool(row.provider);
     for(const id of Object.keys(this.connectionPreferences.platforms))this.ensureFollowedTool(id);
@@ -113,10 +144,10 @@ class CreditCenter extends EventEmitter {
     }
   }
   followReading(record){
-    // A current measured amount (including zero) can introduce a platform.
+    // An empty wallet alone cannot introduce a platform. Preserve real exhausted cycles.
     // Explicit follow/hide always wins; old snapshots and failed reads cannot.
     const choice=this.connectionPreferences.platforms[record.provider];
-    if(choice?.userChoice!==true&&fresh(record)&&!record.error&&!['manual','host'].includes(record.source)&&record.pools.some(p=>p.unit!=='cards'&&p.entitlement!=='not_in_plan'&&Number.isFinite(p.amount)&&p.amount>=0)){
+    if(choice?.userChoice!==true&&fresh(record)&&!record.error&&!['manual','host'].includes(record.source)&&record.pools.some(p=>measuredPool(p)&&(p.amount>0||p.resetsAt>Date.now()||record.source==='browser'||choice?.followed))){
       this.connectionPreferences.platforms[record.provider]={...choice,followed:true,membership:choice?.membership||'unknown',userChoice:false};
     }
   }
@@ -181,6 +212,9 @@ class CreditCenter extends EventEmitter {
     record=enrichSchedules(record);
     const previous = this.records.find(r => r.id === record.id);
     if (previous && previous.fetchedAt > record.fetchedAt) return;
+    // Keep only a timestamp, not a usage history. Never transfer evidence between accounts.
+    if(record.pools.some(p=>measuredPool(p)&&p.amount>0))record.lastPositiveAt=record.fetchedAt;
+    else if(previous?.lastPositiveAt&&previous.status!=='account_changed'&&record.identityVerified)record.lastPositiveAt=previous.lastPositiveAt;
     // Local CLI adapters represent one current login. Never remind for its old account.
     if(record.source==='browser')for(const old of this.records)if(old.provider===record.provider&&old.source==='browser'&&old.id!==record.id)old.status='account_changed';
     if (['cli','relay','api'].includes(record.source)||record.source==='mcp'&&['suno','recraft','kling','tapnow','workrally'].includes(record.provider)) for (const old of this.records) if (old.provider === record.provider && old.source === record.source && old.id !== record.id) old.status = 'account_changed';
@@ -214,16 +248,30 @@ class CreditCenter extends EventEmitter {
     } catch { }
   }
   async query(id,{manual=false}={}) {
-    if(!['xyq','jimeng','workrally','capcut-hub','relay','firecrawl','deepseek','lovart','suno','tavily','runway','kling','recraft','tapnow','ideogram','minimax','zai'].includes(id))return;
+    if(!['kimi','xyq','jimeng','workrally','capcut-hub','relay','firecrawl','deepseek','lovart','suno','tavily','runway','kling','recraft','tapnow','ideogram','minimax','zai'].includes(id))return;
     if (this.stopped || this.busy.has(id)) return;
-    if(this.options.nativeMcp?.state(id)?.pending)return;
+    if(this.options.nativeMcp?.state(id)?.pending||this.connecting.has(id))return;
+    if(this.previousConnections[id]&&!manual&&this.connectionPreferences.platforms[id]?.followed===false)return;
+    const subscription=['kimi','minimax'].includes(id)?this.access({id,connections:[]}).query:null;
+    if(subscription?.route==='relay')return this.query('relay',{manual});
+    const relayProviders=id==='relay'?['kimi','minimax'].filter(provider=>this.access({id:provider,connections:[]}).query.route==='relay'):[];
+    if(id==='relay'&&!relayProviders.length)return;
     const generation=this.generation,epoch=this.providerEpoch.get(id)||0,run=Symbol();this.queryRuns.set(id,run);
     this.busy.add(id); this.statuses[id] = 'querying'; this.emit('state');
     try {
       let rows;
-      if(id==='minimax'){this.subscriptionRoutes.minimax='direct';this.persist();if(this.store.error)throw Error('storage_failed');}
+      if(subscription?.route==='subscription_api'){this.subscriptionRoutes.minimax='direct';this.persist();if(this.store.error)throw Error('storage_failed');}
       if (this.options.nativeMcp?.state(id)?.pending)throw Error('authorization_pending');
-      if (this.options.nativeMcp?.state(id)?.selected)rows=await this.options.nativeMcp.read(id);
+      if(subscription?.route==='kimi_desktop')rows=await require('./subscription-cli.cjs').readDesktop(this.options);
+      else if(subscription?.route==='subscription_cli'){
+        if(!subscription.canAttempt)throw Error(subscription.status==='component_missing'?'cli_missing':'login_required');
+        rows=await require('./subscription-cli.cjs').read(id,this.options);
+      }
+      else if(this.previousConnections[id])rows=[await previousConnection.read(id,this.records,{
+        ...this.options,isCurrent:()=>!this.stopped&&generation===this.generation&&epoch===(this.providerEpoch.get(id)||0)&&
+          (manual||this.enabled&&this.connectionPreferences.platforms[id]?.followed!==false)
+      },this.previousConnections[id])];
+      else if (this.options.nativeMcp?.state(id)?.selected)rows=await this.options.nativeMcp.read(id);
       else if (id === 'minimax')rows=await adapters.securedApiBalance(id,this.options);
       else if (id === 'xyq') rows = await adapters.xyq(this.options);
       else if(id==='lovart')rows=await require('./codex-mcp-credit.cjs').lovart(this.options);
@@ -242,7 +290,7 @@ class CreditCenter extends EventEmitter {
       else if(['tapnow','ideogram','capcut-hub'].includes(id)&&this.options.browserRefresh)rows=await this.options.browserRefresh(id,{manual});
       else if (id === 'jimeng') rows = await adapters.jimeng(this.options);
       else if (id === 'workrally') rows = await require('./workrally-quota.cjs').workrallyQuota(this.options);
-      else if (id === 'relay') rows = await adapters.relay(this.options);
+      else if (id === 'relay') rows = await adapters.relay({...this.options,relayProviders});
       else if (['firecrawl','deepseek','tavily','zai'].includes(id)) rows = await adapters.securedApiBalance(id, this.options);
       else return;
       if (this.stopped || generation!==this.generation||epoch!==(this.providerEpoch.get(id)||0)) return;
@@ -251,11 +299,14 @@ class CreditCenter extends EventEmitter {
         for(const old of this.records)if(old.provider==='runway'&&old.source==='mcp'&&old.status!=='account_changed'&&!active.has(old.id)){old.status='offline';old.error='query_failed';}
       }
       for (const input of rows) {
-        if(id==='relay'&&input.provider==='minimax'&&this.access({id:'minimax',connections:[]}).query.route==='subscription_api')continue;
+        if(id==='relay'&&(!relayProviders.includes(input.provider)||this.access({id:input.provider,connections:[]}).query.route!=='relay'))continue;
         this.ensureTool(input.provider);
         if (!input.pools.length) { this.statuses[input.provider] = 'query_failed'; for(const old of this.records)if(old.provider===input.provider&&old.source==='relay'){old.status='offline';old.error='query_failed';} continue; }
         const r = cleanRecord(input);
-        if(r.provider==='minimax'&&r.source==='api')for(const old of this.records)if(old.provider==='minimax'&&old.source==='relay')old.status='account_changed';
+        if(['kimi','minimax'].includes(r.provider)){
+          if(r.source==='cli')this.subscriptionRoutes[r.provider]='cli';
+          for(const old of this.records)if(old.provider===r.provider&&old.source!==r.source&&['relay','api','cli'].includes(old.source))old.status='account_changed';
+        }
         if (input.reportedStatus && input.reportedStatus !== 'ready') { r.status = 'stale'; r.error = 'query_failed'; }
         this.put(r); this.statuses[r.provider] = r.status;
       }
@@ -264,7 +315,7 @@ class CreditCenter extends EventEmitter {
     } catch (e) {
       if (this.stopped || generation!==this.generation||epoch!==(this.providerEpoch.get(id)||0)) return;
       const error = safeError(e); this.statuses[id] = error;
-      for (const r of this.records) if ((r.provider === id || id === 'relay' && r.source === 'relay') && !['host','manual'].includes(r.source) && r.status!=='account_changed') {
+      for (const r of this.records) if ((r.provider === id || id === 'relay' && relayProviders.includes(r.provider) && r.source === 'relay') && !['host','manual'].includes(r.source) && r.status!=='account_changed') {
         r.status = ['login_required','account_changed'].includes(error) ? 'account_changed' : 'offline'; r.error = error;
       }
     } finally { if(generation===this.generation&&this.queryRuns.get(id)===run){this.queryRuns.delete(id);this.busy.delete(id); this.persist(); this.emit('state');} }
@@ -274,9 +325,16 @@ class CreditCenter extends EventEmitter {
     const generation=this.generation;
     this.loadImports();
     this.componentProbe=probeComponents(this.options);
-    const ids = id ? [['kimi','minimax'].includes(id)&&this.access({id,connections:[]}).query.route!=='subscription_api'?'relay':id] : ['xyq','jimeng','workrally','capcut-hub','relay','minimax','zai','firecrawl','deepseek','lovart','suno','tavily','runway','kling','recraft','tapnow','ideogram'].filter(x => {
-      if(x==='relay')return this.access({id:'kimi',connections:[]}).query.canAttempt;
-      if(x==='minimax'&&this.access({id:x,connections:[]}).query.route!=='subscription_api')return false;
+    // The desktop app may start after Gauge. Check its own instance registration only.
+    if(this.componentProbe.checks.kimi_desktop&&!this.inventory.tools.some(t=>t.id==='kimi')){
+      this.ensureFollowedTool('kimi');
+      this.inventory.tools.find(t=>t.id==='kimi').connections.push({kind:'desktop',source:'Kimi Code Desktop',label:'Kimi Code',enabled:true,evidence:'installed'});
+    }
+    const ids = id ? [['kimi','minimax'].includes(id)&&this.access({id,connections:[]}).query.route==='relay'?'relay':id] : ['xyq','jimeng','workrally','capcut-hub','relay','kimi','minimax','zai','firecrawl','deepseek','lovart','suno','tavily','runway','kling','recraft','tapnow','ideogram'].filter(x => {
+      if(x==='relay')return ['kimi','minimax'].some(id=>{
+        const q=this.access({id,connections:[]}).query;return q.route==='relay'&&q.canAttempt;
+      });
+      if(['kimi','minimax'].includes(x)&&this.access({id:x,connections:[]}).query.route==='relay')return false;
       return this.inventory.tools.some(t=>t.id===x&&this.access(t).query.canAttempt);
     });
     // Limit concurrent upstream reads. Each query has a separate bounded timeout.
@@ -326,11 +384,31 @@ class CreditCenter extends EventEmitter {
   invalidateProvider(id){this.providerEpoch.set(id,(this.providerEpoch.get(id)||0)+1);this.queryRuns.delete(id);this.busy.delete(id);}
   retireProvider(id){for(const r of this.records)if(r.provider===id&&!['manual','host'].includes(r.source))r.status='account_changed';}
   setSubscriptionRoute(id,route){
-    if(id!=='minimax'||!['direct','relay'].includes(route))throw Error('unsupported');
+    if(!['kimi','minimax'].includes(id)||!['cli','relay'].includes(route)&&!(id==='minimax'&&route==='direct'))throw Error('unsupported');
     const previous={routes:{...this.subscriptionRoutes},records:structuredClone(this.records),status:this.statuses[id]};
     this.subscriptionRoutes[id]=route;this.retireProvider(id);this.statuses[id]='login_required';this.persist();
     if(this.store.error){this.subscriptionRoutes=previous.routes;this.records=previous.records;this.statuses[id]=previous.status;throw Error('storage_failed');}
     this.invalidateProvider(id);this.emit('state');
+  }
+  async restorePrevious(id){
+    if(!['kling','tapnow'].includes(id)||!previousConnection.eligible(id,this.records)||this.stopped||this.store.error||this.connecting.has(id)||this.options.nativeMcp?.state(id)?.pending)throw Error('connection_unavailable');
+    this.invalidateProvider(id);
+    this.componentProbe=probeComponents(this.options);
+    const epoch=this.providerEpoch.get(id),generation=this.generation;
+    this.connecting.add(id);this.emit('state');
+    try{
+      const record=cleanRecord(await previousConnection.read(id,this.records,this.options));
+      if(this.stopped||generation!==this.generation||epoch!==this.providerEpoch.get(id))throw Error('connection_changed');
+      const old=structuredClone({pins:this.previousConnections,records:this.records,preferences:this.connectionPreferences,status:this.statuses[id],data:this.store.data});
+      this.previousConnections[id]=record.id;
+      this.put(record,false);
+      this.statuses[id]='ready';
+      this.persist();
+      if(this.store.error){
+        this.previousConnections=old.pins;this.records=old.records;this.connectionPreferences=old.preferences;
+        this.statuses[id]=old.status;this.store.data=old.data;throw Error('storage_failed');
+      }
+    }finally{this.connecting.delete(id);this.emit('state');}
   }
   nativeAction(action,id){
     if(!Object.hasOwn(require('./native-mcp.cjs').definitions,id)||!this.options.nativeMcp)throw Error('unsupported');

@@ -4,10 +4,10 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const resetModel = require('../src/ui/reset-model.js');
 const NOW = 1800000000000;
-async function render({ language = 'zh-CN', status = 'ready', until = NOW + 5400000, newsStatus = 'announced', kind = 'direct_reset', precision = 'deadline', sourceStatus = 'ready', creditHours = null, age = 0, view = 'panel', notificationDelivery, balance = null, coding, hideCursor, remaining = 80, resetsAt = NOW + 5400000 } = {}) {
+async function render({ language = 'zh-CN', status = 'ready', until = NOW + 5400000, newsStatus = 'announced', kind = 'direct_reset', precision = 'deadline', sourceStatus = 'ready', creditHours = null, age = 0, view = 'panel', notificationDelivery, balance = null, coding, hideCursor, enabledReaders={}, remaining = 80, resetsAt = NOW + 5400000 } = {}) {
   const app = { innerHTML: '', querySelector: () => null };
   const weekly = { remaining, minutes: 10080, resetsAt };
-  const state = { settings: { language, resetNews: true, resetReminders: true, hideCursor, panelFace: coding ? 'coding' : 'codex' }, dark: true, status, notificationDelivery, coding,
+  const state = { settings: { language, resetNews: true, resetReminders: true, hideCursor, ...enabledReaders, panelFace: coding ? 'coding' : 'codex' }, dark: true, status, notificationDelivery, coding,
     snapshot: { windows: [weekly], weekly, balance, credits: creditHours == null ? [] : [{ expiresAt: NOW + creditHours * 3600000 }], creditCount: creditHours == null ? 0 : 1, fetchedAt: NOW - age }, host: { platform: 'win32', anchored: true },
     update: { state: 'idle' }, version: '0.2.0', resetFeed: { status: sourceStatus, fetchedAt: NOW, checkedAt: NOW,
       events: [{ id: 'demo', type: kind, status: newsStatus, kindKnown: true, scopeKnown: false, precision, until, updatedAt: NOW, confirmation: 'source_post', sourceUrl: 'https://x.com/example/status/123' }] } };
@@ -24,7 +24,7 @@ async function render({ language = 'zh-CN', status = 'ready', until = NOW + 5400
 test('Devin marks absent extra usage as unknown and displays a reported zero as an amount', async () => {
   const quota = { label: '日额度', labelEn: 'Daily quota', remaining: 43,
     resetsAt: NOW + 30 * 60_000, resetApproximate: true };
-  const show = balance => render({ language: 'en', coding: { devin: { status: 'ready',
+  const show = balance => render({ language: 'en', enabledReaders:{showDevin:true}, coding: { devin: { status: 'ready',
     reading: { pools: [quota], balance, fetchedAt: NOW } } } });
   const unknown = await show(null);
   assert.match(unknown, /Devin[^]*?Daily quota[^]*?43%[^]*?Resets in 30m[^]*?≈[^]*?Extra usage balance[^]*?Not reported/);
@@ -187,4 +187,18 @@ test('reset news renders provider badges for Codex and Antigravity events', asyn
   assert.match(app.innerHTML, /data-provider="antigravity">Antigravity<\/span>/);
   assert.match(app.innerHTML, /data-provider="codex">Codex<\/span>/);
   assert.ok(app.innerHTML.includes('所有人 · Gemini'));
+});
+
+test('unused readers do not enter the coding board or its counters, even with old readings',async()=>{
+  const zero={status:'ready',reading:{fetchedAt:NOW,balance:0,pools:[]}};
+  const coding={cursor:{status:'usage_hidden'},devin:zero,kilo:zero,qoder:{status:'empty'},rows:[{name:'Kimi',pools:[{remaining:75}]}]};
+  for(const enabledReaders of [{},{showCursor:true,showDevin:true,showKilo:true}]){
+    const html=await render({coding,enabledReaders});
+    assert.doesNotMatch(html,/>Cursor<|>Devin<|>Kilo<|>Qoder</);
+    assert.match(html,/>Kimi</);assert.match(html,/is-empty "><strong>0</);
+  }
+  coding.cursor={status:'ready',reading:{fetchedAt:NOW,pools:[{remaining:75}]}};
+  assert.doesNotMatch(await render({coding}),/>Cursor</);
+  const html=await render({coding,enabledReaders:{showCursor:true}});
+  assert.ok(html.indexOf('>Kimi<')<html.indexOf('>Cursor<'));
 });

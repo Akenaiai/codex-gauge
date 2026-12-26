@@ -74,7 +74,7 @@ function qoderReading(input, now) {
 }
 
 function codingRows(state, now = Date.now()) {
-  return (state?.tools || []).filter(tool => existingProviders.has(tool.id) && tool.followed !== false).flatMap(tool => {
+  return (state?.tools || []).filter(tool => existingProviders.has(tool.id) && tool.onBoard!==false && tool.followed !== false).flatMap(tool => {
     const record = (tool.records || []).filter(r => r.status !== 'account_changed' &&
       ['relay', 'api', 'cli'].includes(r.source) && r.pools?.some(isCodingPool)).sort((a, b) =>
       Number(b.status === 'ready') - Number(a.status === 'ready') || b.fetchedAt - a.fetchedAt)[0];
@@ -85,7 +85,7 @@ function codingRows(state, now = Date.now()) {
     const stale = record.status !== 'ready' || record.stale || now - record.fetchedAt >= 300000;
     return [{ name: tool.name, fetchedAt: record.fetchedAt, stale, pools, querying: tool.querying,
       error: record.error }];
-  });
+  }).sort((a,b)=>Number(a.stale)-Number(b.stale));
 }
 
 function isCodingPool(pool) {
@@ -99,7 +99,8 @@ function codingQueryTargets(state) {
   for (const tool of state?.tools || []) {
     if (!existingProviders.has(tool.id) || tool.followed === false || !tool.queryReady) continue;
     const route = tool.access?.query?.route;
-    if (route === 'relay' && ['kimi', 'minimax'].includes(tool.id) || tool.id === 'minimax' && route === 'subscription_api' || tool.id === 'zai' && route === 'api') {
+    if (['subscription_cli','kimi_desktop'].includes(route) && ['kimi','minimax'].includes(tool.id)) targets.set(tool.id,tool.id);
+    else if (route === 'relay' && ['kimi', 'minimax'].includes(tool.id) || tool.id === 'minimax' && route === 'subscription_api' || tool.id === 'zai' && route === 'api') {
       targets.set(route, tool.id);
     }
   }
