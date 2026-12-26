@@ -2,7 +2,7 @@
 function gaugePick(kind,labels,deadline=Date.now()+60000,expectedURL){
  return new Promise((resolve,reject)=>{
   if(Date.now()>=deadline)return reject(Error('timeout'));
-  const onPage=()=>!location.search&&!location.hash&&location.origin+location.pathname===expectedURL&&(location.origin==='https://app.tapnow.ai'&&location.pathname==='/home'||location.origin==='https://ideogram.ai'&&['/','/t/explore','/explore','/home'].includes(location.pathname));if(!onPage())return reject(Error('page_closed'));
+  const onPage=()=>!location.hash&&location.origin+location.pathname===expectedURL&&(location.origin==='https://www.jianying.com'&&['/ai-design','/graphic-design/start'].includes(location.pathname)||!location.search&&(location.origin==='https://app.tapnow.ai'&&location.pathname==='/home'||location.origin==='https://ideogram.ai'&&['/','/t/explore','/explore','/home'].includes(location.pathname)));if(!onPage())return reject(Error('page_closed'));
   const banner=document.createElement('div');banner.textContent=labels[kind];Object.assign(banner.style,{position:'fixed',top:'12px',left:'50%',transform:'translateX(-50%)',zIndex:2147483647,background:'#172326',color:'white',padding:'14px 20px',borderRadius:'10px',pointerEvents:'none',font:'14px sans-serif'});document.documentElement.append(banner);
   const outline=document.createElement('div');Object.assign(outline.style,{position:'fixed',zIndex:2147483646,border:'3px solid #58c8b2',pointerEvents:'none',borderRadius:'4px'});document.documentElement.append(outline);
   const text=e=>(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title')||'').trim();
@@ -18,7 +18,7 @@ function gaugePick(kind,labels,deadline=Date.now()+60000,expectedURL){
 }
 async function gaugeRead(selectors,settle,deadline=Date.now()+55000,expectedURL){
  if(Date.now()>=deadline)return{expired:true};
- const onPage=()=>!location.search&&!location.hash&&location.origin+location.pathname===expectedURL&&(location.origin==='https://app.tapnow.ai'&&location.pathname==='/home'||location.origin==='https://ideogram.ai'&&['/','/t/explore','/explore','/home'].includes(location.pathname));if(!onPage())throw Error('page_closed');
+ const onPage=()=>!location.hash&&location.origin+location.pathname===expectedURL&&(location.origin==='https://www.jianying.com'&&['/ai-design','/graphic-design/start'].includes(location.pathname)||!location.search&&(location.origin==='https://app.tapnow.ai'&&location.pathname==='/home'||location.origin==='https://ideogram.ai'&&['/','/t/explore','/explore','/home'].includes(location.pathname)));if(!onPage())throw Error('page_closed');
  const pause=ms=>new Promise(r=>setTimeout(r,ms));if(settle)await pause(5000);
  const visible=e=>{if(!e||e.matches('input,textarea,select')||e.isContentEditable||e.closest('form'))return false;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&s.opacity!=='0'&&!e.closest('[aria-busy="true"]');};
  const read=()=>{const b=document.querySelector(selectors.balance),m=document.querySelector(selectors.marker);if(!visible(b)||!visible(m))return null;const balance=(b.innerText||'').trim(),marker=(m.innerText||m.getAttribute('aria-label')||m.getAttribute('title')||'').trim();if(!marker||marker.length>100||balance.length>100)return null;return{balance,marker};};

@@ -79,7 +79,7 @@ test('saved page readings reload offline until a new authenticated observation a
  const save=f.link.save;f.link.save=()=>{throw Error('storage_failed');};assert.throws(()=>f.link.disable(),/storage_failed/);assert.equal(f.link.state().enabled,true);f.link.save=save;f.link.disable();assert.equal(f.link.state().enabled,false);assert.equal(f.center.records[0].status,'offline');
 });
 test('extension permissions are site-optional, with no cookie, debugger or browsing-history access',()=>{
- assert.deepEqual(manifest.optional_host_permissions.sort(),['https://app.tapnow.ai/*','https://ideogram.ai/*'].sort());assert.deepEqual(manifest.host_permissions,['http://127.0.0.1/*']);for(const p of ['cookies','debugger','history','webRequest','tabs'])assert.ok(!manifest.permissions.includes(p));assert.equal(manifest.externally_connectable,undefined);
+ assert.deepEqual(manifest.optional_host_permissions.sort(),['https://app.tapnow.ai/*','https://ideogram.ai/*','https://www.jianying.com/*'].sort());assert.deepEqual(manifest.host_permissions,['http://127.0.0.1/*']);for(const p of ['cookies','debugger','history','webRequest','tabs'])assert.ok(!manifest.permissions.includes(p));assert.equal(manifest.externally_connectable,undefined);
  const files=['worker.js','reader.js','popup.js'].map(f=>fs.readFileSync(path.join(__dirname,'../browser-extension',f),'utf8')).join('\n');assert.doesNotMatch(files,/document\.cookie|chrome\.cookies|window\.localStorage|sessionStorage|XMLHttpRequest|webRequest|eval\(/);
 });
 

@@ -35,3 +35,17 @@ test('temporary account menus are restored without closing a menu the user took 
  const u=page();u.step(null,Date.now()+55000,'read-two');u.input();assert.throws(()=>u.step('Sample team',Date.now()+55000,'read-two'),/selection_changed/);u.finish('read-two');assert.equal(u.opened,true);assert.equal(u.listeners,0);
  const existing=page();existing.step();existing.step(null,Date.now()+55000,'read-three');existing.finish('read-three');assert.equal(existing.opened,true);
 });
+
+test('CapCut Hub reader permits ai-design and graphic-design start pages with query params and refuses other paths',async()=>{
+ for(const [url,expected] of [['https://www.jianying.com/ai-design','https://www.jianying.com/ai-design'],['https://www.jianying.com/graphic-design/start?enter_from=ai_design_nav_logo','https://www.jianying.com/graphic-design/start']]){
+  const balanceNode={innerText:'888',matches:()=>false,isContentEditable:false,closest:()=>null,getBoundingClientRect:()=>({width:20,height:10}),getAttribute:()=>''};
+  const markerNode={innerText:'Sample team',matches:()=>false,isContentEditable:false,closest:()=>null,getBoundingClientRect:()=>({width:20,height:10}),getAttribute:()=>''};
+  const ctx={location:new URL(url),document:{body:{},documentElement:{},querySelector:s=>s==='#b'?balanceNode:s==='#m'?markerNode:null},getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'}),setTimeout:fn=>{fn();return 1;},clearTimeout:()=>{},Date,URL,Promise};
+  vm.runInNewContext(script,ctx);
+  const res=await ctx.gaugeRead({balance:'#b',marker:'#m'},false,Date.now()+55000,expected);
+  assert.deepEqual({...res},{balance:'888',marker:'Sample team'});
+ }
+ const badCtx={location:new URL('https://www.jianying.com/editor/private'),document:{body:{},documentElement:{},querySelector:()=>{throw Error('should not query');}},getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'}),setTimeout:fn=>{fn();return 1;},clearTimeout:()=>{},Date,URL,Promise};
+ vm.runInNewContext(script,badCtx);
+ await assert.rejects(badCtx.gaugeRead({balance:'#b',marker:'#m'},false,Date.now()+55000,'https://www.jianying.com/editor/private'),/page_closed/);
+});

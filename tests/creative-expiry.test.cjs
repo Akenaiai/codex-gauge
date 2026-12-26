@@ -54,12 +54,59 @@ test('creative panel names its reminder source, explains priority, and exposes a
   const html=markup({state:{creative,settings:{language:'zh-CN'}},t:(zh,en)=>zh,esc:String,button:()=>'',icon:()=>'',now:NOW});
   for(const value of ['创作积分','临期','按到期时间','creative-expiry-settings','creative-expiry-dismiss'])assert.ok(html.includes(value),value);
 });
-test('main routes creative expiry to the back and non-creative expiry to the credit center',()=>{
+test('main routes creative expiry and scheduled grants to the creative panel',()=>{
   const vm=require('node:vm'),{EventEmitter}=require('node:events'),source=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8');
   const center=new EventEmitter();Object.assign(center,{enabled:true,reminders:true,inventory:{tools:[]}});const sent=[];
-  const context={center,demo:false,quitting:false,store:{settings:{language:'zh-CN'}},creativeExpiryRules:require('../src/ui/creative-expiry.js'),observationNotice:()=>null,text:(zh,en)=>zh,delivery:{send:(alert,notice)=>sent.push({alert,notice})}};
+  const context={center,demo:false,quitting:false,store:{settings:{language:'zh-CN'}},creativeExpiryRules:require('../src/ui/creative-expiry.js'),observationNotice:require('../src/credit-date-observations.cjs').observationNotice,text:(zh,en)=>zh,delivery:{send:(alert,notice)=>sent.push({alert,notice})}};
   vm.runInNewContext(source.slice(source.indexOf("  center.on('alert',"),source.indexOf("  quota.on('state',")),context);
   for(const provider of ['runway','firecrawl'])center.emit('alert',{provider,kind:'expiry',label:'Monthly',labelEn:'Monthly',amount:200,hours:2});
   assert.equal(sent[0].alert.target,'creative');assert.match(sent[0].notice.title,/创作积分/);assert.match(sent[0].notice.body,/打开创作积分/);
   assert.equal(sent[1].alert.target,'center');assert.match(sent[1].notice.body,/打开额度中心/);
+  const grant={provider:'xyq',kind:'check_schedule',scheduleKind:'reset',onDate:'2026-11-25',days:0,estimated:true,account:'Synthetic'};
+  center.inventory.tools=[{id:'xyq',name:'小云雀'}];
+  center.emit('alert',grant);
+  center.emit('alert',{...grant,provider:'tavily'});
+  assert.equal(sent[2].alert.target,'creative');
+  assert.match(sent[2].notice.title,/小云雀.*预计月度发放日已到/);
+  assert.match(sent[2].notice.body,/尚未确认实际到账/);
+  assert.equal(sent[3].alert.target,'center');
+});
+
+test('creative grants due today get their own badge across platforms even without a fresh balance', () => {
+  const now = new Date(2026, 10, 25, 9).getTime();
+  const due = {kind:'reset', source:'user_schedule', estimated:true, notify:true, daily:false,
+    dateOnly:true, onDate:'2026-11-25', at:now, days:0, label:'Monthly grant', labelEn:'Monthly grant'};
+  const candidate = (id, dates) => ({...tool(id, [pool('effective', 1000, 30)]), webDates:dates});
+  const tools = [
+    candidate('xyq', [due]),
+    candidate('kling', [{...due, onDate:'2026-11-26', days:1}]),
+    candidate('recraft', [{...due, notify:false}]),
+    candidate('jimeng', [{...due, daily:true}]),
+    {...candidate('tapnow', [due]), records:[]},
+  ];
+  const creative = creativeSnapshot({tools}, now);
+  assert.equal(creative.attention, 2);
+  assert.equal(creative.expiring, 0);
+  assert.deepEqual(creative.rows.filter(row => row.renewalToday).map(row => row.id).sort(), ['tapnow', 'xyq']);
+  const html = markup({state:{creative,settings:{language:'zh-CN'}},t:(zh,en)=>zh,esc:String,icon:()=>'',now});
+  assert.match(html, /今天预计发放/);
+  assert.match(html, /待核实/);
+  assert.doesNotMatch(html, /今天到期/);
+  assert.equal(creativeSnapshot({tools,reminders:false}, now).attention, 0);
+});
+
+test('a date-only expiry verification stays visible when its batch or balance is unknown', () => {
+  const now = new Date(2026, 10, 25, 9).getTime();
+  const expiry = {kind:'expiry', provider:'xyq', source:'user', notify:true, dateOnly:true, onDate:'2026-11-25',
+    days:0, at:now, verifyWithoutAmount:true, amount:null, unit:'credits', recordId:'user:sample', poolId:'sub',
+    label:'Subscription', labelEn:'Subscription'};
+  const creative = creativeSnapshot({tools:[{id:'xyq', name:'Pippit', recordedDates:[expiry], userDates:[{}]}]}, now);
+  assert.equal(creative.attention, 1);
+  assert.equal(creative.expiring, 0);
+  assert.equal(creative.rows[0].verifyExpiry.poolId, 'sub');
+  const html = markup({state:{creative,settings:{language:'zh-CN'}},t:(zh,en)=>zh,esc:String,icon:()=>'',now});
+  assert.match(html, /今天核实到期/);
+  for (const event of [{...expiry, notify:false}, {...expiry, daily:true}, {...expiry, verifyWithoutAmount:false}]) {
+    assert.equal(creativeSnapshot({tools:[{id:'xyq', name:'Pippit', recordedDates:[event], userDates:[{}]}]}, now).attention, 0);
+  }
 });

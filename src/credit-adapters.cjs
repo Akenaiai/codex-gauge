@@ -21,11 +21,11 @@ function execJson(executable, args, { timeout = 25000, env = process.env, cwd = 
     child.stdout.on('data', data => {
       output += data.toString('utf8');
       if (Buffer.byteLength(output) > 2e6) return finish(new Error('invalid_response'));
-      // Some CLIs leave an update-check process alive after their JSON result.
-      try { const data = JSON.parse(output.trim()); finish(null, data); } catch { }
+      // Some CLIs leave an update-check process alive after their JSON result, or emit a UTF-8 BOM.
+      try { const data = JSON.parse(output.replace(/^\uFEFF/, '').trim()); finish(null, data); } catch { }
     });
     child.once('error', () => finish(new Error('cli_missing')));
-    child.once('exit', () => { if (settled) return; try { finish(null, JSON.parse(output.trim())); } catch { finish(new Error('query_failed')); } });
+    child.once('exit', () => { if (settled) return; try { finish(null, JSON.parse(output.replace(/^\uFEFF/, '').trim())); } catch { finish(new Error('query_failed')); } });
   });
 }
 async function jsonRequest(url, options = {}) {
@@ -50,6 +50,19 @@ async function xyq(options = {}) {
     pools: [{ id: 'effective', label: '可用积分', labelEn: 'Available credits', amount: value(raw.total_remain_amount), unit: 'credits' }] }];
 }
 async function jimeng(options = {}) {
+  const canvasExe = findExecutable('dreamina-canvas', options);
+  if (canvasExe) {
+    const raw = await execJson(canvasExe, ['auth', 'account', '--format', 'json', '--non-interactive'], options);
+    if (raw.ok === false) {
+      const code = String(raw.error?.code || raw.error?.message || raw.message || '');
+      throw new Error(/auth|login|unauth|token|not.?logged/i.test(code) ? 'login_required' : 'query_failed');
+    }
+    const d = raw.data;
+    const credits = d?.availableCredits ?? d?.credits;
+    if (!d || credits == null || d.userId == null) throw new Error('invalid_response');
+    return [{ provider: 'jimeng', scope: String(d.userId), identityVerified: true, account: d.vipLevel || d.displayName || 'CLI', source: 'cli', fetchedAt: Date.now(),
+      pools: [{ id: 'effective', label: '可用积分', labelEn: 'Available credits', amount: value(credits), unit: 'credits' }] }];
+  }
   const raw = await execJson(findExecutable('dreamina', options), ['user_credit'], options);
   if (raw.total_credit == null || raw.user_id == null) throw new Error('invalid_response');
   return [{ provider: 'jimeng', scope: String(raw.user_id), identityVerified: true, account: raw.vip_level || 'CLI', source: 'cli', fetchedAt: Date.now(),

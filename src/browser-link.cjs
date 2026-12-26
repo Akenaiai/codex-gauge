@@ -1,7 +1,7 @@
 'use strict';
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{EventEmitter}=require('node:events');
 const {hash}=require('./catalog.cjs');
-const PROVIDERS=['tapnow','ideogram'],MAX_BODY=8192;
+const PROVIDERS=['tapnow','ideogram','capcut-hub'],MAX_BODY=8192;
 function extensionId(key){return crypto.createHash('sha256').update(Buffer.from(key,'base64')).digest('hex').slice(0,32).replace(/[0-9a-f]/g,c=>String.fromCharCode(97+parseInt(c,16)));}
 function browserRecord(data,clientRef,now=Date.now()){
  if(!data||!PROVIDERS.includes(data.provider)||typeof data.amount!=='number'||!Number.isFinite(data.amount)||data.amount<0||data.amount>1e12||typeof data.marker!=='string'||!data.marker.trim()||data.marker.length>100||!Number.isSafeInteger(data.observedAt)||data.observedAt>now+5000||now-data.observedAt>30000)throw Error('invalid_response');
@@ -56,7 +56,7 @@ class BrowserLink extends EventEmitter{
    if(!data||Array.isArray(data)||Object.keys(data).some(k=>!allowed.includes(k))||!/^[a-f0-9-]{36}$/.test(data.clientId||''))throw Error('invalid_response');
    const ref=hash(data.clientId);if(this.profile.clientRef&&ref!==this.profile.clientRef)return send(403,{error:'wrong_client'});
    if(req.url==='/v1/poll'){
-    if(!Array.isArray(data.configured)||data.configured.some(id=>!PROVIDERS.includes(id))||data.configured.length>2)throw Error('invalid_response');
+    if(!Array.isArray(data.configured)||data.configured.some(id=>!PROVIDERS.includes(id))||data.configured.length>PROVIDERS.length)throw Error('invalid_response');
     if(data.manualProvider!=null&&(!PROVIDERS.includes(data.manualProvider)||!data.configured.includes(data.manualProvider)))throw Error('invalid_response');
     if(data.refreshProvider!=null&&(data.refreshProvider!=='tapnow'||!data.configured.includes(data.refreshProvider)))throw Error('invalid_response');
     if(!this.profile.clientRef){this.profile.clientRef=ref;try{this.save();}catch(e){this.profile.clientRef=null;throw e;}}const priorConnected=this.lastSeen>this.now()-75000;this.lastSeen=this.now();

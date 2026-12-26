@@ -42,20 +42,30 @@ function parseQuota(result, now = Date.now()) {
     credits, creditCount: count, balance, fetchedAt: now };
 }
 
+const RESET_NEWS_SOURCES = Object.freeze(['codex', 'antigravity']);
 const defaults = Object.freeze({ theme: 'system', language: 'zh-CN', topmost: false,
-  autostart: false, notifications: false, resetReminders: true, resetNews: true, hideCursor: false, offset: { x: 0, y: 0 }, floating: null });
+  autostart: false, notifications: false, resetReminders: true, resetNews: true, resetNewsSources: RESET_NEWS_SOURCES, hideCursor: false, offset: { x: 0, y: 0 }, footerOffset: { x: 0, y: 0 }, floating: null });
 function cleanSettings(input = {}) {
   const number = (n, max) => Number.isFinite(n) ? Math.max(-max, Math.min(max, Math.round(n))) : 0;
+  const resetNewsSources = Array.isArray(input.resetNewsSources)
+    ? RESET_NEWS_SOURCES.filter(id => input.resetNewsSources.includes(id))
+    : [...RESET_NEWS_SOURCES];
   return { theme: ['dark', 'light', 'system'].includes(input.theme) ? input.theme : 'system',
     language: ['en', 'zh-CN'].includes(input.language) ? input.language : 'zh-CN',
     topmost: input.topmost === true, autostart: input.autostart === true, notifications: input.notifications === true,
-    resetReminders: input.resetReminders !== false, resetNews: input.resetNews !== false, hideCursor: input.hideCursor === true,
+    resetReminders: input.resetReminders !== false, resetNews: input.resetNews !== false, resetNewsSources, hideCursor: input.hideCursor === true,
     offset: { x: number(input.offset?.x, 1500), y: number(input.offset?.y, 1500) },
+    footerOffset: { x: number(input.footerOffset?.x, 1500), y: number(input.footerOffset?.y, 1500) },
     floating: input.floating && Number.isFinite(input.floating.x) && Number.isFinite(input.floating.y)
       ? { x: number(input.floating.x, 30000), y: number(input.floating.y, 30000) } : null };
 }
 
 function placeBadge(anchor, workArea, offset = { x: 0, y: 0 }, size = 52) {
+  if (anchor.footer) {
+    const width = 68, height = 36;
+    return clampRect({ x: anchor.x - width - 6 + offset.x, y: anchor.y - height / 2 + offset.y,
+      width, height }, workArea);
+  }
   const point = { x: Math.round(anchor.x - size / 2 + offset.x), y: Math.round(anchor.y - size - 10 + offset.y) };
   return clampRect({ ...point, width: size, height: size }, workArea);
 }

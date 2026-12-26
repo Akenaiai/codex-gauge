@@ -1,5 +1,5 @@
 importScripts('reader.js');
-const sites={tapnow:'https://app.tapnow.ai/home',ideogram:'https://ideogram.ai/'};let busy=false,tapTargetId=null;
+const sites={tapnow:'https://app.tapnow.ai/home',ideogram:'https://ideogram.ai/','capcut-hub':'https://www.jianying.com/ai-design'};let busy=false,tapTargetId=null;
 const zh=()=>chrome.i18n.getUILanguage().startsWith('zh'),message=(c,e)=>zh()?c:e;
 async function settings(){return{...(await chrome.storage.local.get(['pair','clientId','selections','lastError']))};}
 async function owned(){return(await chrome.storage.session.get('owned')).owned||{};}
@@ -19,7 +19,7 @@ async function targets(){
 }
 function allowed(provider,url){try{const u=new URL(url);return u.protocol==='https:'&&u.origin===new URL(sites[provider]).origin;}catch{return false;}}
 function canonical(url){const u=new URL(url);return u.origin+u.pathname;}
-function safeHome(provider,url){if(!allowed(provider,url))return false;const u=new URL(url);return!u.search&&!u.hash&&(provider==='tapnow'?u.pathname==='/home':['/','/t/explore','/explore','/home'].includes(u.pathname));}
+function safeHome(provider,url){if(!allowed(provider,url))return false;const u=new URL(url);if(provider==='capcut-hub')return!u.hash&&['/ai-design','/graphic-design/start'].includes(u.pathname);return!u.search&&!u.hash&&(provider==='tapnow'?u.pathname==='/home':['/','/t/explore','/explore','/home'].includes(u.pathname));}
 async function send(route,data,{deadline=Date.now()+15000}={}){const s=await within(settings,deadline);if(!s.pair)throw Error('not_paired');if(Date.now()>=deadline)throw Error('timeout');const r=await within(()=>fetch(s.pair.endpoint+route,{method:'POST',headers:{Authorization:'Bearer '+s.pair.token,'Content-Type':'application/json','X-Codex-Gauge':'1'},body:JSON.stringify({clientId:s.clientId,...data}),credentials:'omit',redirect:'error',signal:AbortSignal.timeout(Math.max(1,Math.min(15000,deadline-Date.now())))}),deadline);if(!r.ok)throw Error('bridge_unavailable');return within(()=>r.json(),deadline);}
 async function poll(manualProvider,refresh=false){const deadline=Date.now()+15000,[s,tabs]=await within(()=>Promise.all([settings(),targets()]),deadline);return send('/v1/poll',{configured:Object.keys(sites).filter(id=>tabs[id]&&(id==='tapnow'||s.selections?.[id])),...(manualProvider?{manualProvider}:{}),...(refresh&&tabs.tapnow?{refreshProvider:'tapnow'}:{})},{deadline});}
 async function fail(provider,error,commandId,boot){const deadline=Date.now()+10000;await send('/v1/failure',{boot,provider,error,commandId},{deadline}).catch(()=>{});}

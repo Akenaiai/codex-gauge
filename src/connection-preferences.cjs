@@ -18,6 +18,16 @@ function patchPreferences(preferences,input,validProvider){
     if(input.followed!==undefined&&typeof input.followed!=='boolean'||input.membership!==undefined&&!memberships.includes(input.membership))throw Error('invalid_connection_preferences');
     next.platforms[input.provider]={followed:followed(next,input.provider),membership:'unknown',userChoice:false,...next.platforms[input.provider],...(input.followed!==undefined?{followed:input.followed,userChoice:true}:{}),...(input.membership!==undefined?{membership:input.membership}:{})};
   }
+  if(input.defaultFollow!==undefined){
+    if(typeof input.defaultFollow!=='boolean')throw Error('invalid_connection_preferences');
+    next.defaultFollow=input.defaultFollow;
+  }
+  if(Array.isArray(input.hideProviders)){
+    for(const id of input.hideProviders){
+      if(typeof id!=='string'||!validProvider(id))throw Error('invalid_connection_preferences');
+      next.platforms[id]={followed:false,membership:next.platforms[id]?.membership||'unknown',userChoice:true};
+    }
+  }
   if(input.step!==undefined){if(!steps.includes(input.step))throw Error('invalid_connection_preferences');next.step=input.step;}
   if(input.activeProvider!==undefined){if(input.activeProvider!==null&&!validProvider(input.activeProvider))throw Error('invalid_connection_preferences');next.activeProvider=input.activeProvider;}
   return next;

@@ -1,5 +1,7 @@
 # 刻度 · Codex Gauge
 
+**源码预览版 0.4.9-preview.3** 新增宽侧栏读数、日历筛选、可分别选择的 Codex 和 Antigravity 重置消息。[变更、权限与验证范围](docs/releases/0.4.9-preview.3.md)。Windows 稳定下载版仍为 0.4.8。
+
 **Windows 0.4.8** 已加入周额度重置前 24 小时提醒、编程工具面板和用户主动连接的智谱编程套餐查询。[下载安装包](https://github.com/Akenaiai/codex-gauge/releases/tag/v0.4.8) · [版本说明](docs/releases/0.4.8.md)
 
 **创作积分临期提醒：**[创作积分临期提醒](docs/CREATIVE_EXPIRY.zh-CN.md)新增默认 100 积分及以下静音、分平台忽略线、临期置顶，以及独立的创作/Codex 提醒标记。
@@ -9,7 +11,7 @@
 
 [English](README.md) · [下载](https://github.com/Akenaiai/codex-gauge/releases) · [源码](https://github.com/Akenaiai/codex-gauge)
 
-统一查看本机 AI 工具额度的桌面看板，一眼区分有额度、已用尽和临期工具。原来贴在 Codex 头像上方的小仪表继续保留，悬停可看剩余额度、重置时间和可用重置卡。
+统一查看本机 AI 工具额度的桌面看板，一眼区分有额度、已用尽和临期工具。小仪表跟随 Codex 账号入口，悬停可看剩余额度、重置时间和可用重置卡。
 
 **第一次用，从这里开始：** [安装与首次查询](docs/GETTING_STARTED.zh-CN.md) · [会读取哪些本机连接](docs/GETTING_STARTED.zh-CN.md#3-会读取哪些本机连接) · [哪些日期是实查哪些是预计](docs/GETTING_STARTED.zh-CN.md#4-哪些日期是实查哪些是预计)。
 
@@ -31,7 +33,7 @@
 
 ## 功能
 
-- 52 像素小仪表跟随 Windows Codex 头像。悬停展开，点击固定面板。
+- 在 Windows 宽侧栏中，扁平的百分比读数贴在底部账号行右端。旧版窄栏继续使用头像上方的 52 像素仪表。悬停展开，点击固定面板。
 - 按实际接口显示 5 小时、本周额度。只有周额度时自动放到主位；没有返回的信息保持未知。
 - 用真实额度余额替换重复的“可用余量”条。套餐百分比、余额和重置机会独立显示，未知余额不当作零。
 - 类似手机低电量，显示余量 ≤20% 时数字及对应圆弧变为琥珀黄，≤10% 时变红。阈值跟随界面显示的整数百分比，各额度周期独立变色，恢复额度后回到原色；小仪表布局及独立的重置卡到期标记保持。0.4.7 已包含此项。
@@ -50,7 +52,7 @@
 
 安装版选 `Codex.Gauge.Setup.0.4.8.exe`；免安装版选 `Codex.Gauge-0.4.8-win.zip`，完整解压后运行 `Codex Gauge.exe`。两者已包含桌面运行环境，不需要另装 Node.js。GitHub 的 **Source code** 压缩包是源码，需要下方的开发环境。[首次使用教程](docs/GETTING_STARTED.zh-CN.md)包含校验方法、托盘入口、连接说明和缺失数据排查。
 
-需要 Windows 10/11 x64。原 Codex 小仪表还需要 Codex 桌面客户端，以及已经安装并登录的[官方 Codex CLI](https://github.com/openai/codex)，由 CLI 提供本机登录和 Codex 额度数据。打开 Codex 后，仪表会定位到个人头像上方；其他已支持平台可通过自己的连接独立使用额度中心，暂时无法定位头像时仍可从托盘打开。
+需要 Windows 10/11 x64。原 Codex 小仪表还需要 Codex 桌面客户端，以及已经安装并登录的[官方 Codex CLI](https://github.com/openai/codex)，由 CLI 提供本机登录和 Codex 额度数据。打开 Codex 后，仪表会自动跟随账号入口；其他已支持平台可通过自己的连接独立使用额度中心，暂时无法定位头像时仍可从托盘打开。
 
 普通模式在 Codex 最小化或其他应用位于前台时隐藏；置顶模式在 Codex 最小化后仍可见。Codex 关闭后两种模式都收起小仪表，托盘仍能打开详情。
 

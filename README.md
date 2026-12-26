@@ -1,5 +1,7 @@
 # Codex Gauge
 
+**Source preview 0.4.9-preview.3** adds a wide-sidebar badge, calendar filters, and selectable Codex and Antigravity reset news. [Changes, permissions and test limits](docs/releases/0.4.9-preview.3.md). The stable Windows download remains 0.4.8.
+
 **Windows 0.4.8** adds a 24-hour weekly quota reminder, a Coding tools panel and opt-in BigModel Coding Plan queries. [Download](https://github.com/Akenaiai/codex-gauge/releases/tag/v0.4.8) · [Release notes](docs/releases/0.4.8.md)
 
 **Creative expiry reminders:** [Creative credit expiry reminders](docs/CREATIVE_EXPIRY.md) add a default inclusive 100-credit cutoff, per-platform settings, priority sorting and separate creative/Codex markers.
@@ -9,7 +11,7 @@
 
 [简体中文](README.zh-CN.md) · [Downloads](https://github.com/Akenaiai/codex-gauge/releases) · [Source](https://github.com/Akenaiai/codex-gauge)
 
-A desktop AI credit center with a small, precision-styled Codex usage gauge above your profile. See which tools have quota, which are used up and which have approaching deadlines. The original hover panel keeps Codex capacity, resets and reset credits close at hand.
+A desktop AI credit center with a small, precision-styled Codex usage gauge beside your profile. See which tools have quota, which are used up and which have approaching deadlines. The original hover panel keeps Codex capacity, resets and reset credits close at hand.
 
 **Start here:** [Install and make your first check](docs/GETTING_STARTED.md) · [Local connections and supported queries](docs/GETTING_STARTED.md#3-which-local-connections-are-read) · [Observed vs. estimated dates](docs/GETTING_STARTED.md#4-understand-observed-and-estimated-dates).
 
@@ -31,7 +33,7 @@ Synthetic example: Suno uses a custom cutoff of 5 credits; the default remains 1
 
 ## What it does
 
-- A 52-pixel gauge follows Codex's profile button on Windows. Hover to expand; click to keep the panel open.
+- On Windows a compact percentage readout sits at the right end of the wide profile row. Older narrow rails keep the 52-pixel gauge above the avatar. Hover to expand; click to keep the panel open.
 - Shows the 5-hour and weekly windows actually returned by Codex. Weekly-only accounts put their weekly value first. Missing data stays unknown.
 - Shows the account credit balance in place of the duplicate capacity bar. Plan percentages, balance and reset cards stay separate; unknown balances are not shown as zero.
 - Battery-style quota colors turn the displayed number and its arc amber at 20% or less, then red at 10% or less. Thresholds follow the displayed whole percentage; each quota window changes independently and restores its normal color after replenishment. The badge layout and separate credit-expiry marker stay intact. Included in 0.4.7.

@@ -124,30 +124,38 @@ class GaugeHost {
     bool resized = rect.Right - rect.Left != previous.Right - previous.Left || rect.Bottom - rect.Top != previous.Bottom - previous.Top;
     previous = rect;
     if (!minimized && (DateTime.UtcNow >= nextScan || resized)) { FindAvatar(); nextScan = DateTime.UtcNow.AddSeconds(3); }
-    int x = 0, y = 0; bool anchored = false;
+    int x = 0, y = 0; bool anchored = false, footer = false;
     if (!minimized && avatar != null) {
       try {
         var r = avatar.Current.BoundingRectangle;
         if (!avatar.Current.IsOffscreen && r.Width > 0) {
-          x = (int)Math.Round(r.Left + r.Width / 2); y = (int)Math.Round(r.Top); anchored = true;
-          // Stay above an optional update button in the same navigation rail.
-          var column = TreeWalker.RawViewWalker.GetParent(avatar);
-          for (int i = 0; i < 5 && column != null; i++, column = TreeWalker.RawViewWalker.GetParent(column)) {
-            var c = column.Current.BoundingRectangle;
-            if (c.Width < r.Width || c.Width > 130 || c.Height < 150) continue;
-            foreach (string label in new string[] { "有可用更新", "Update available", "Updates available" }) {
-              var update = column.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, label));
-              if (update != null && !update.Current.IsOffscreen && update.Current.BoundingRectangle.Top < y)
-                y = (int)update.Current.BoundingRectangle.Top;
+          anchored = true;
+          double scale = GetDpiForWindow(host) / 96.0;
+          footer = r.Width >= 112 * scale && r.Width >= 2.5 * r.Height;
+          if (footer) {
+            x = (int)Math.Round(r.Right);
+            y = (int)Math.Round(r.Top + r.Height / 2);
+          } else {
+            x = (int)Math.Round(r.Left + r.Width / 2); y = (int)Math.Round(r.Top);
+            // Stay above an optional update button in the same navigation rail.
+            var column = TreeWalker.RawViewWalker.GetParent(avatar);
+            for (int i = 0; i < 5 && column != null; i++, column = TreeWalker.RawViewWalker.GetParent(column)) {
+              var c = column.Current.BoundingRectangle;
+              if (c.Width < r.Width || c.Width > 130 || c.Height < 150) continue;
+              foreach (string label in new string[] { "有可用更新", "Update available", "Updates available" }) {
+                var update = column.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, label));
+                if (update != null && !update.Current.IsOffscreen && update.Current.BoundingRectangle.Top < y)
+                  y = (int)update.Current.BoundingRectangle.Top;
+              }
+              break;
             }
-            break;
           }
         }
       } catch { avatar = null; }
     }
     Console.WriteLine("{\"exists\":true,\"foreground\":" + (foreground ? "true" : "false") +
       ",\"minimized\":" + (minimized ? "true" : "false") + ",\"anchored\":" + (anchored ? "true" : "false") +
-      ",\"x\":" + x + ",\"y\":" + y + ",\"left\":" + rect.Left + ",\"top\":" + rect.Top +
+      ",\"footer\":" + (footer ? "true" : "false") + ",\"x\":" + x + ",\"y\":" + y + ",\"left\":" + rect.Left + ",\"top\":" + rect.Top +
       ",\"width\":" + (rect.Right - rect.Left) + ",\"height\":" + (rect.Bottom - rect.Top) + "}");
   }
 }

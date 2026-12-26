@@ -105,7 +105,7 @@ function layout() {
   if (settings.topmost && settings.floating) badge.setBounds(clampRect({ ...settings.floating, width: 52, height: 52 }, areaFor(settings.floating)));
   else if (host.anchored) {
     const point = process.platform === 'win32' ? screen.screenToDipPoint({ x: host.x, y: host.y }) : { x: host.x, y: host.y };
-    badge.setBounds(placeBadge(point, areaFor(point), settings.offset));
+    badge.setBounds(placeBadge({ ...point, footer: host.footer }, areaFor(point), host.footer ? settings.footerOffset : settings.offset));
   }
   if (panel.isVisible() && !forcedPanel) panel.setBounds(panelBounds());
 }
@@ -125,7 +125,9 @@ function updateVisibility() {
     }
   } else { badgeRaisedAt = 0; badge.hide(); if (!forcedPanel) closePanel(); }
   quota.setActive(!!host.exists || forcedPanel || demo || typeof centerWindow !== 'undefined' && centerWindow && !centerWindow.isDestroyed() && centerWindow.isVisible());
-  resetFeed.setActive(!demo && store.settings.resetNews && (!!host.exists || forcedPanel));
+  const sources = store.settings.resetNewsSources;
+  resetFeed.setSources?.(sources);
+  resetFeed.setActive(!demo && store.settings.resetNews && (!Array.isArray(sources) || sources.length > 0) && (!!host.exists || forcedPanel));
 }
 function openPanel(activate = false, force = false) {
   if (!panel.isVisible()) panelFace = 'codex';
@@ -135,7 +137,9 @@ function openPanel(activate = false, force = false) {
     const height = Math.min(650, area.height - 16);
     panel.setBounds({ x: area.x + area.width - 380, y: area.y + area.height - height - 12, width: 356, height });
     quota.setActive(true);
-    resetFeed.setActive(!demo && store.settings.resetNews);
+    const sources = store.settings.resetNewsSources;
+    resetFeed.setSources?.(sources);
+    resetFeed.setActive(!demo && store.settings.resetNews && (!Array.isArray(sources) || sources.length > 0));
   } else panel.setBounds(panelBounds());
   if (activate) panel.show(); else panel.showInactive();
   panel.moveTop();
@@ -186,6 +190,9 @@ function save(patch) {
   try { store.save(patch); refreshTray(); broadcast(); layout(); updateVisibility(); return { ok: true }; }
   catch { store.error = true; broadcast(); return { ok: false, error: 'save_failed' }; }
 }
+function resetPosition() {
+  return save({ offset: { x: 0, y: 0 }, footerOffset: { x: 0, y: 0 }, floating: null });
+}
 function refreshTray() {
   const s = store.settings;
   tray.setToolTip(text('刻度 · Codex 剩余额度', 'Codex Gauge · Remaining usage'));
@@ -193,7 +200,7 @@ function refreshTray() {
     { label: text('额度中心 · 全部 AI 工具', 'Credit center · All AI tools'), click: openCenter },
     { label: text('查看额度', 'Open gauge'), click: () => { pinnedPanel = true; openPanel(true, true); } },
     { label: text('保持置顶', 'Keep on top'), type: 'checkbox', checked: s.topmost, click: item => save({ topmost: item.checked }) },
-    { label: text('回到头像上方', 'Reset position'), click: () => save({ offset: { x: 0, y: 0 }, floating: null }) },
+    { label: text('恢复默认位置', 'Reset position'), click: resetPosition },
     { type: 'separator' },
     { label: text('退出刻度', 'Quit Codex Gauge'), click: async () => {
       try { if (store.settings.autostart) await startup.pause(); app.quit(); }
@@ -280,12 +287,12 @@ async function action(name, value) {
     }
     case 'reset-news-source': {
       const event = resetFeed.state().events.find(e => e.id === value);
-      await shell.openExternal(event?.sourceUrl || PAGE); break;
+      await shell.openExternal(event?.sourceUrl || event?.pageUrl || PAGE); break;
     }
     case 'settings': {
       if (!value || typeof value !== 'object') return { ok: false };
       const patch = {};
-      for (const key of ['theme', 'language', 'topmost', 'notifications', 'resetReminders', 'resetNews', 'hideCursor']) if (key in value) patch[key] = value[key];
+      for (const key of ['theme', 'language', 'topmost', 'notifications', 'resetReminders', 'resetNews', 'resetNewsSources', 'hideCursor']) if (key in value) patch[key] = value[key];
       if ('autostart' in value) {
         if (!app.isPackaged) return { ok: false, error: 'install_first' };
         patch.autostart = value.autostart === true;
@@ -302,7 +309,7 @@ async function action(name, value) {
       }
       return result;
     }
-    case 'reset-position': return save({ offset: { x: 0, y: 0 }, floating: null });
+    case 'reset-position': return resetPosition();
     case 'check-update': await checkUpdate(); break;
     case 'releases': await shell.openExternal('https://github.com/Akenaiai/codex-gauge/releases'); break;
     case 'source': await shell.openExternal('https://github.com/Akenaiai/codex-gauge'); break;
@@ -311,7 +318,8 @@ async function action(name, value) {
       const cursor = screen.getCursorScreenPoint();
       const dx = Number.isFinite(value?.dx) ? Math.max(-2000, Math.min(2000, value.dx)) : 0;
       const dy = Number.isFinite(value?.dy) ? Math.max(-2000, Math.min(2000, value.dy)) : 0;
-      drag = { cursor: { x: cursor.x - dx, y: cursor.y - dy }, bounds: badge.getBounds(), offset: store.settings.offset };
+      const offsetKey = host.footer ? 'footerOffset' : 'offset';
+      drag = { cursor: { x: cursor.x - dx, y: cursor.y - dy }, bounds: badge.getBounds(), offsetKey, offset: store.settings[offsetKey] };
       updateDrag(); dragTimer = setInterval(updateDrag, 16); break;
     }
     case 'drag-end': {
@@ -320,7 +328,7 @@ async function action(name, value) {
       updateDrag();
       const b = badge.getBounds(); const start = drag; drag = null;
       if (store.settings.topmost) save({ floating: { x: b.x, y: b.y } });
-      else save({ offset: { x: start.offset.x + b.x - start.bounds.x, y: start.offset.y + b.y - start.bounds.y } });
+      else save({ [start.offsetKey]: { x: start.offset.x + b.x - start.bounds.x, y: start.offset.y + b.y - start.bounds.y } });
       break;
     }
     default: return { ok: false };
@@ -363,7 +371,8 @@ function processResetReminders() {
       const timeLeft = [hours && text(`${hours} 小时`, `${hours}h`), minutes && text(`${minutes} 分钟`, `${minutes}m`)].filter(Boolean).join(' ');
       body = text(`${label}还剩 ${alert.remaining}%，约 ${timeLeft}后重置。有待办任务的话，建议优先用掉这部分额度。`, `${label} has ${alert.remaining}% remaining and resets in about ${timeLeft}. Use this quota for pending tasks before it resets.`);
     }
-    delivery.send(alert, { title: 'Codex · '+title, body, silent: true });
+    const prefix = alert.event ? (alert.event.providerLabel || 'Codex') : 'Codex';
+    delivery.send(alert, { title: prefix + ' · ' + title, body, silent: true });
   }
 }
 function processCreditReminders() {
@@ -374,7 +383,7 @@ function processCreditReminders() {
   }
 }
 async function start() {
-  store = new Store(app.getPath('userData')); quota = new QuotaService(); resetFeed = new ResetFeed();
+  store = new Store(app.getPath('userData')); quota = new QuotaService(); resetFeed = new ResetFeed({ sources: store.settings.resetNewsSources });
   creditSecrets=new CreditSecrets(app.getPath('userData'),safeStorage);
   nativeMcp=new NativeMcp(new OAuthVault(app.getPath('userData'),safeStorage),{fetch:(url,options)=>net.fetch(url,{...options,useSessionCookies:false}),openExternal:url=>shell.openExternal(url)});
   center = new CreditCenter(app.getPath('userData'),{nativeMcp,credentialProvider:id=>creditSecrets.get(id),saveCredential:(id,key)=>creditSecrets.set(id,key),hasCredential:id=>{try{return creditSecrets.has(id);}catch{return false;}},browserState:()=>browserLink?.state()||{enabled:false,error:browserLinkError},browserRefresh:(id,options)=>browserLink?browserLink.requestRead(id,options):Promise.reject(Error('browser_setup_required')),browserControl:()=>browserLink?.syncPause()});
@@ -471,8 +480,10 @@ async function start() {
     }
     const observedNotice=observationNotice(alert,providerName,store.settings.language);
     const creativeExpiry=creativeExpiryRules.isCreative(alert.provider)&&(alert.kind==='expiry'||alert.scheduleKind==='expiry');
-    const prefix=creativeExpiry?text('创作积分 · ','Creative credits · '):'';
-    delivery.send({...alert,target:creativeExpiry?'creative':'center'}, { title: prefix+(observedNotice ? observedNotice.title : alert.kind === 'recovered' ? text('额度已恢复', 'Quota renewed') : alert.kind === 'check_renewal' ? alert.source==='policy'?alert.dateOnly?text('到了平台公布的恢复日期','Scheduled renewal date reached'):text('到了预计恢复时间','Expected renewal time reached'):text('到了你记录的恢复时间', 'Recorded renewal time reached') : alert.kind === 'reset_soon' ? text('额度即将周期重置', 'Quota reset approaching') : text('积分即将到期', 'Credits expiring')),
+    const creativeRenewal=creativeExpiryRules.isCreative(alert.provider)&&!alert.daily&&
+      (alert.scheduleKind==='reset'||alert.kind==='check_renewal');
+    const prefix=creativeRenewal?`${providerName} · `:creativeExpiry?text('创作积分 · ','Creative credits · '):'';
+    delivery.send({...alert,target:creativeExpiry||creativeRenewal?'creative':'center'}, { title: prefix+(observedNotice ? observedNotice.title : alert.kind === 'recovered' ? text('额度已恢复', 'Quota renewed') : alert.kind === 'check_renewal' ? alert.source==='policy'?alert.dateOnly?text('到了平台公布的恢复日期','Scheduled renewal date reached'):text('到了预计恢复时间','Expected renewal time reached'):text('到了你记录的恢复时间', 'Recorded renewal time reached') : alert.kind === 'reset_soon' ? text('额度即将周期重置', 'Quota reset approaching') : text('积分即将到期', 'Credits expiring')),
       body: observedNotice ? observedNotice.body : alert.kind === 'recovered' ? text(`${providerName} 的${alert.label}已核实恢复。可打开额度中心安排任务。`, `${providerName}: ${alert.labelEn} renewal verified. Open the credit center to plan work.`)
         : alert.kind === 'check_renewal' ? alert.source==='policy'?alert.dateOnly?text(`${providerName} 按本机日历已到平台公布的恢复日期。官方未说明具体时刻和时区，请刷新核实实际额度。`,`${providerName}: the published renewal date is today in your local calendar. The provider specifies no time or timezone; refresh to verify.`):text(`${providerName} 记录的账期时间为 ${new Date(alert.at).toLocaleString('zh-CN')}。请核实套餐积分是否到账；合计余额变化不单独证明恢复。`,`${providerName}: the recorded billing boundary is ${new Date(alert.at).toLocaleString('en')}. Verify the plan grant; a total balance change alone does not prove renewal.`):text(`${providerName} 已到你记录的恢复时间。请刷新核实实际到账，刻度尚未确认恢复。`, `${providerName}: your recorded renewal time has arrived. Refresh to verify the actual balance; renewal is not confirmed.`)
         : alert.kind === 'reset_soon' ? text(`${providerName} 的${alert.label}约 ${alert.minutes} 分钟后周期重置，可先安排待办任务。`, `${providerName}: ${alert.labelEn} resets in about ${alert.minutes} minutes. Plan pending work.`)

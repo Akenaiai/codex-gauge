@@ -167,3 +167,24 @@ test('fresh readings clear stale labels, and elapsed or absent credits clear red
   }
   assert.ok((await render({ status: 'offline', creditHours: -1 })).includes('最近一张已到期，等待更新'));
 });
+test('reset news renders provider badges for Codex and Antigravity events', async () => {
+  const app = { innerHTML: '', querySelector: () => null };
+  const weekly = { remaining: 80, minutes: 10080, resetsAt: NOW + 5400000 };
+  const state = { settings: { language: 'zh-CN', resetNews: true, resetNewsSources: ['codex', 'antigravity'], resetReminders: true, panelFace: 'codex' }, dark: true, status: 'ready',
+    snapshot: { windows: [weekly], weekly, balance: null, credits: [], creditCount: 0, fetchedAt: NOW }, host: { platform: 'win32', anchored: true },
+    update: { state: 'idle' }, version: '0.2.0', resetFeed: { status: 'ready', fetchedAt: NOW, checkedAt: NOW,
+      events: [
+        { id: 'ag-1', provider: 'antigravity', providerLabel: 'Antigravity', type: 'direct_reset', status: 'confirmed', kindKnown: true, scopeKnown: true, scope: '所有人 · Gemini', precision: null, until: null, updatedAt: NOW, confirmation: 'source_post', sourceUrl: 'https://x.com/example/status/456' },
+        { id: 'cx-1', provider: 'codex', providerLabel: 'Codex', type: 'direct_reset', status: 'announced', kindKnown: true, scopeKnown: false, precision: 'deadline', until: NOW + 5400000, updatedAt: NOW, confirmation: 'source_post', sourceUrl: 'https://x.com/example/status/123' }
+      ] } };
+  const noop = () => {};
+  class Clock extends Date { static now() { return NOW; } }
+  const window = { resetModel, creativePanel: require('../src/ui/creative-panel.js'), codingStatus: require('../src/ui/coding-status.js'), gauge: { state: async () => state, onState: noop } };
+  vm.runInNewContext(fs.readFileSync('src/ui/app.js', 'utf8'), { window, Date: Clock, URLSearchParams,
+    location: { search: '?view=panel' }, document: { getElementById: () => app, addEventListener: noop,
+      documentElement: {}, body: { addEventListener: noop } }, setInterval: noop });
+  await Promise.resolve();
+  assert.match(app.innerHTML, /data-provider="antigravity">Antigravity<\/span>/);
+  assert.match(app.innerHTML, /data-provider="codex">Codex<\/span>/);
+  assert.ok(app.innerHTML.includes('所有人 · Gemini'));
+});

@@ -37,6 +37,7 @@ class CreditCenter extends EventEmitter {
     } catch { }
     for(const r of this.records){
       if(r.provider==='zai' && r.source==='relay')r.status='account_changed';
+      if(r.provider==='workrally' && r.source==='mcp')r.status='account_changed';
       this.followReading(r);
     }
     this.customTools = data.customTools && typeof data.customTools === 'object' && !Array.isArray(data.customTools) ? data.customTools : {};
@@ -76,7 +77,7 @@ class CreditCenter extends EventEmitter {
   }
   state() {
     const visibleRecords=require('./tapnow-credit.cjs').visibleRecords(this.records);
-    const tools = this.inventory.tools.map(t => {const access=this.access(t);return ({ ...t, nativeConnection:this.options.nativeMcp?.state(t.id),followed:followed(this.connectionPreferences,t.id),userFollowed:this.connectionPreferences.platforms[t.id]?.userChoice===true&&followed(this.connectionPreferences,t.id),membershipInput:this.connectionPreferences.platforms[t.id]?.membership||'unknown', access, canBrowser:['tapnow','ideogram'].includes(t.id),adapter:access.query.supported,policy:policyFor(t.id),canConnect:['firecrawl','tavily','deepseek','minimax','zai'].includes(t.id),
+    const tools = this.inventory.tools.map(t => {const access=this.access(t);return ({ ...t, nativeConnection:this.options.nativeMcp?.state(t.id),followed:followed(this.connectionPreferences,t.id),userFollowed:this.connectionPreferences.platforms[t.id]?.userChoice===true&&followed(this.connectionPreferences,t.id),membershipInput:this.connectionPreferences.platforms[t.id]?.membership||'unknown', access, canBrowser:['tapnow','ideogram','capcut-hub'].includes(t.id),adapter:access.query.supported,policy:policyFor(t.id),canConnect:['firecrawl','tavily','deepseek','minimax','zai'].includes(t.id),
       queryReady:access.query.canAttempt,
       userDates:activeUserDates(this.userDates.filter(o=>o.provider===t.id),visibleRecords),recordedDates:userDateEvents(this.userDates.filter(o=>o.provider===t.id),visibleRecords),
       dateObservations:applyMonthlyRules(this.dateObservations.filter(o=>o.provider===t.id),this.monthlySchedules),webDates:observationEvents(this.dateObservations.filter(o=>o.provider===t.id),Date.now(),this.monthlySchedules),querying: this.busy.has(t.id)||this.connecting.has(t.id) || ['kimi','minimax'].includes(t.id) && this.busy.has('relay'), queryStatus: this.statuses[t.id] || null,
@@ -97,7 +98,7 @@ class CreditCenter extends EventEmitter {
     this.inventory = scan({ ...this.options, hostTools: this.store.hostInventory() });
     if(this.componentProbe.checks.codex_cli&&!this.inventory.tools.some(t=>t.id==='codex')){this.ensureTool('codex');this.inventory.tools.find(t=>t.id==='codex').connections=[{kind:'cli',source:'Local CLI installation',label:'Codex',enabled:true,evidence:'installed'}];}
     for(const id of ['firecrawl','tavily','deepseek','minimax','zai'])if(configuredKey(id,this.options)||this.options.hasCredential?.(id)){this.ensureTool(id);const tool=this.inventory.tools.find(t=>t.id===id);if(!tool.connections.some(c=>c.evidence==='credential_reference'))tool.connections.push({kind:'api',source:'Existing local credential',label:id,enabled:true,evidence:'credential_reference'});}
-    for(const id of ['runway','recraft'])if(this.options.nativeMcp?.state(id)?.selected){this.ensureTool(id);if(!this.options.nativeMcp.state(id).connected)this.retireProvider(id);this.inventory.tools.find(t=>t.id===id).connections.push({kind:'mcp',source:'Gauge native OAuth',label:id,enabled:true,evidence:'credential_reference'});}
+    for(const id of Object.keys(require('./native-mcp.cjs').definitions))if(this.options.nativeMcp?.state(id)?.selected){this.ensureTool(id);if(!this.options.nativeMcp.state(id).connected)this.retireProvider(id);this.inventory.tools.find(t=>t.id===id).connections.push({kind:'mcp',source:'Gauge native OAuth',label:id,enabled:true,evidence:'credential_reference'});}
     for (const row of this.records){this.ensureTool(row.provider);if(row.source==='browser')this.ensureBrowserTool(row.provider);}
     for(const row of this.userDates)this.ensureUserDateTool(row.provider);
     for(const id of Object.keys(this.connectionPreferences.platforms))this.ensureFollowedTool(id);
@@ -143,7 +144,7 @@ class CreditCenter extends EventEmitter {
   ensureObservationTool(id){const existing=this.inventory.tools.some(t=>t.id===id);this.ensureTool(id);const t=this.inventory.tools.find(t=>t.id===id);if(!existing)t.connections=[];if(!t.connections.some(c=>c.evidence==='web_observation'))t.connections.push({kind:'web',source:'Recorded account page',label:id,enabled:true,evidence:'web_observation'});if(!Object.hasOwn(this.connectionPreferences.platforms,id))this.connectionPreferences.platforms[id]={followed:true,membership:'unknown',userChoice:false};}
   ensureUserDateTool(id){const existing=this.inventory.tools.some(t=>t.id===id);this.ensureTool(id);const tool=this.inventory.tools.find(t=>t.id===id);if(!existing)tool.connections=[];if(!tool.connections.some(c=>c.evidence==='user_dates'))tool.connections.push({kind:'manual',source:'User dates',label:id,enabled:true,evidence:'user_dates'});}
   acceptBrowserReading(input,{manual=false}={}){
-    if(this.stopped||!this.enabled&&!manual||!['tapnow','ideogram'].includes(input?.provider)||input.source!=='browser'||input.identityVerified!==false)throw Error('invalid_response');
+    if(this.stopped||!this.enabled&&!manual||!['tapnow','ideogram','capcut-hub'].includes(input?.provider)||input.source!=='browser'||input.identityVerified!==false)throw Error('invalid_response');
     if(input.provider==='tapnow'&&this.records.some(r=>r.provider==='tapnow'&&r.source==='mcp'&&fresh(r)))return;
     const r=cleanRecord(input);this.put(r,false);this.ensureBrowserTool(r.provider);this.statuses[r.provider]='ready';this.persist();if(this.store.error)throw Error('storage_failed');this.emit('state');
   }
@@ -182,7 +183,7 @@ class CreditCenter extends EventEmitter {
     if (previous && previous.fetchedAt > record.fetchedAt) return;
     // Local CLI adapters represent one current login. Never remind for its old account.
     if(record.source==='browser')for(const old of this.records)if(old.provider===record.provider&&old.source==='browser'&&old.id!==record.id)old.status='account_changed';
-    if (['cli','relay','api'].includes(record.source)||record.source==='mcp'&&['suno','recraft','kling'].includes(record.provider)) for (const old of this.records) if (old.provider === record.provider && old.source === record.source && old.id !== record.id) old.status = 'account_changed';
+    if (['cli','relay','api'].includes(record.source)||record.source==='mcp'&&['suno','recraft','kling','tapnow','workrally'].includes(record.provider)) for (const old of this.records) if (old.provider === record.provider && old.source === record.source && old.id !== record.id) old.status = 'account_changed';
     if(record.provider==='kling'&&record.source==='mcp')for(const old of this.records)if(old.provider==='kling'&&old.source==='cli')old.status='account_changed';
     if(record.provider==='runway'&&record.source==='mcp'&&record.connectionRef)for(const old of this.records)if(old.provider==='runway'&&old.source==='mcp'&&old.id!==record.id&&(!old.connectionRef||old.connectionRef===record.connectionRef))old.status='account_changed';
     if(record.provider==='tapnow'&&record.source==='mcp')for(const old of this.records)if(old.provider==='tapnow'&&old.source==='browser'&&old.status!=='account_changed'){old.status='offline';old.error=null;}
@@ -213,7 +214,7 @@ class CreditCenter extends EventEmitter {
     } catch { }
   }
   async query(id,{manual=false}={}) {
-    if(!['xyq','jimeng','relay','firecrawl','deepseek','lovart','suno','tavily','runway','kling','recraft','tapnow','ideogram','minimax','zai'].includes(id))return;
+    if(!['xyq','jimeng','workrally','capcut-hub','relay','firecrawl','deepseek','lovart','suno','tavily','runway','kling','recraft','tapnow','ideogram','minimax','zai'].includes(id))return;
     if (this.stopped || this.busy.has(id)) return;
     if(this.options.nativeMcp?.state(id)?.pending)return;
     const generation=this.generation,epoch=this.providerEpoch.get(id)||0,run=Symbol();this.queryRuns.set(id,run);
@@ -238,8 +239,9 @@ class CreditCenter extends EventEmitter {
           rows=await this.options.browserRefresh(id,{manual});
         }
       }
-      else if(['tapnow','ideogram'].includes(id)&&this.options.browserRefresh)rows=await this.options.browserRefresh(id,{manual});
+      else if(['tapnow','ideogram','capcut-hub'].includes(id)&&this.options.browserRefresh)rows=await this.options.browserRefresh(id,{manual});
       else if (id === 'jimeng') rows = await adapters.jimeng(this.options);
+      else if (id === 'workrally') rows = await require('./workrally-quota.cjs').workrallyQuota(this.options);
       else if (id === 'relay') rows = await adapters.relay(this.options);
       else if (['firecrawl','deepseek','tavily','zai'].includes(id)) rows = await adapters.securedApiBalance(id, this.options);
       else return;
@@ -272,7 +274,7 @@ class CreditCenter extends EventEmitter {
     const generation=this.generation;
     this.loadImports();
     this.componentProbe=probeComponents(this.options);
-    const ids = id ? [['kimi','minimax'].includes(id)&&this.access({id,connections:[]}).query.route!=='subscription_api'?'relay':id] : ['xyq','jimeng','relay','minimax','zai','firecrawl','deepseek','lovart','suno','tavily','runway','kling','recraft','tapnow','ideogram'].filter(x => {
+    const ids = id ? [['kimi','minimax'].includes(id)&&this.access({id,connections:[]}).query.route!=='subscription_api'?'relay':id] : ['xyq','jimeng','workrally','capcut-hub','relay','minimax','zai','firecrawl','deepseek','lovart','suno','tavily','runway','kling','recraft','tapnow','ideogram'].filter(x => {
       if(x==='relay')return this.access({id:'kimi',connections:[]}).query.canAttempt;
       if(x==='minimax'&&this.access({id:x,connections:[]}).query.route!=='subscription_api')return false;
       return this.inventory.tools.some(t=>t.id===x&&this.access(t).query.canAttempt);
@@ -331,7 +333,7 @@ class CreditCenter extends EventEmitter {
     this.invalidateProvider(id);this.emit('state');
   }
   nativeAction(action,id){
-    if(!['runway','recraft'].includes(id)||!this.options.nativeMcp)throw Error('unsupported');
+    if(!Object.hasOwn(require('./native-mcp.cjs').definitions,id)||!this.options.nativeMcp)throw Error('unsupported');
     if(action==='connect'){if(this.store.error)throw Error('storage_failed');this.invalidateProvider(id);this.options.nativeMcp.begin(id);}
     else if(action==='cancel')this.options.nativeMcp.cancel(id);
     else if(action==='disconnect'||action==='legacy')this.options.nativeMcp.disconnect(id,action==='legacy');
@@ -406,6 +408,6 @@ class CreditCenter extends EventEmitter {
     this.timer = setInterval(() => { if (this.enabled) this.refresh(); }, 5*60000);
     this.ticks = setInterval(() => this.tick(), 30000);
   }
-  stop() { this.stopped = true; for(const id of ['runway','recraft'])this.options.nativeMcp?.cancel(id);this.generation++; this.busy.clear();this.queryRuns.clear();this.connectRuns.clear();this.connecting.clear(); clearInterval(this.timer); clearInterval(this.ticks); }
+  stop() { this.stopped = true; for(const id of Object.keys(require('./native-mcp.cjs').definitions))this.options.nativeMcp?.cancel(id);this.generation++; this.busy.clear();this.queryRuns.clear();this.connectRuns.clear();this.connecting.clear(); clearInterval(this.timer); clearInterval(this.ticks); }
 }
 module.exports = { CreditCenter };

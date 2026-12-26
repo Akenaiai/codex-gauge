@@ -8,7 +8,7 @@ const { createHash } = require('node:crypto');
 const definitions = [
   ['codex', 'Codex', '开发', 'Development', ['codex', 'codex-app-tools'], ['codex']],
   ['xyq', '小云雀', '图片与视频', 'Images & video', ['xyq', 'pippit', 'pippit-tool-cli', 'xyq-skill', 'xyq-short-drama-skill', 'xyq-marketing-skill'], ['pippit-tool-cli']],
-  ['jimeng', '即梦', '图片与视频', 'Images & video', ['dreamina', 'jimeng', 'seedance'], ['dreamina']],
+  ['jimeng', '即梦', '图片与视频', 'Images & video', ['dreamina', 'dreamina-canvas', 'jimeng', 'seedance'], ['dreamina-canvas', 'dreamina']],
   ['lovart', 'Lovart', '图片与视频', 'Images & video', ['lovart'], []],
   ['firecrawl', 'Firecrawl', '搜索与资料', 'Research', ['firecrawl', 'app-6a314a73f8ac819195b0d55e36b9c609'], ['firecrawl']],
   ['runway', 'Runway', '图片与视频', 'Images & video', ['runway'], []],
@@ -35,6 +35,7 @@ const definitions = [
   ['ark', '火山方舟', '模型 API', 'Model API', ['arkcli', 'ark', 'arkcli-gen', 'arkcli-usage'], ['arkcli']],
   ['openai-api', 'OpenAI API', '模型 API', 'Model API', ['openai'], ['openai']],
   ['tapnow', 'TapNow', '图片与视频', 'Images & video', ['tapnow'], ['tapnow']],
+  ['workrally', 'WorkRally', '图片与视频', 'Images & video', ['workrally', 'workrally-mcp'], []],
   ['chatcut', 'ChatCut', '视频制作', 'Video editing', ['chatcut'], ['chatcut']],
   ['notebooklm', 'NotebookLM', '搜索与资料', 'Research', ['notebooklm', 'notebooklm-browser-query'], ['notebooklm']],
   ['exa', 'Exa', '搜索与资料', 'Research', ['exa', 'exa-smithery', 'app-69ea4ed2cf7c8191b742ef3622479ddd'], ['exa']],
@@ -157,6 +158,7 @@ function scan({ home = os.homedir(), env = process.env, platform = process.platf
     if (findExecutable(bin, { home, env, platform })) add(def.id, 'cli', 'PATH', true, 'installed');
   }
   if(findPippitBinary({home,env,platform}))add('xyq','cli','Local CLI installation',true,'installed');
+  try{if(require('./workrally-quota.cjs').hasWorkRallyDesktop({home,env,platform}))add('workrally','cli','WorkRally desktop client',true,'installed');}catch{}
   const skillRoots = [path.join(home, '.codex', 'skills'), path.join(home, '.agents', 'skills')];
   for (const root of skillRoots) {
     let dirs; try { dirs = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }

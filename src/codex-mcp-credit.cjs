@@ -3,11 +3,11 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {entriesToml,hash}=require('./catalog.cjs');
 const {Rpc,findCli}=require('./cli.cjs');
 const {value}=require('./credit-model.cjs');
-async function readOnlyMcp(serverName,allowed,read,{home=os.homedir(),env=process.env,platform=process.platform,arch=process.arch,rpcFactory=()=>new Rpc(findCli(env,platform,arch,home)),decodeResponse}={}){
+async function readOnlyMcp(serverName,allowed,read,{home=os.homedir(),env=process.env,platform=process.platform,arch=process.arch,rpcFactory=()=>new Rpc(findCli(env,platform,arch,home)),decodeResponse,allowDisabled=false}={}){
   let entries;
   try{entries=entriesToml(fs.readFileSync(path.join(home,'.codex/config.toml'),'utf8'));}catch{throw new Error('cli_missing');}
-  if(!entries.some(e=>e.kind==='mcp'&&e.name===serverName&&e.enabled))throw new Error('login_required');
-  const mcp=Object.fromEntries(entries.filter(e=>e.kind==='mcp').map(e=>[e.name,{enabled:e.name===serverName&&e.enabled}]));
+  if(!entries.some(e=>e.kind==='mcp'&&e.name===serverName&&(allowDisabled||e.enabled)))throw new Error('login_required');
+  const mcp=Object.fromEntries(entries.filter(e=>e.kind==='mcp').map(e=>[e.name,{enabled:e.name===serverName&&(allowDisabled||e.enabled)}]));
   const plugins=Object.fromEntries(entries.filter(e=>e.kind==='plugin').map(e=>[e.name,{enabled:false}]));
   const rpc=rpcFactory();rpc.start();
   try{
@@ -37,8 +37,8 @@ async function readOnlyMcp(serverName,allowed,read,{home=os.homedir(),env=proces
     return await read(call);
   }finally{rpc.stop();}
 }
-async function lovart(options){return readOnlyMcp('lovart',['get_credits'],async call=>{const data=await call('get_credits');if(data.credits==null)throw new Error('invalid_response');return[{provider:'lovart',scope:'codex-mcp:lovart',account:'Codex OAuth',source:'mcp',identityVerified:false,fetchedAt:Date.now(),pools:[{id:'effective',label:'可用积分',labelEn:'Available credits',amount:value(data.credits),unit:'credits'}]}];},options);}
-function sunoRecord(profile,usage,after){
+async function lovart(options){return readOnlyMcp('lovart',['get_credits'],async call=>{const data=await call('get_credits');if(data.credits==null)throw new Error('invalid_response');return[{provider:'lovart',scope:'codex-mcp:lovart',account:'Codex OAuth',source:'mcp',identityVerified:false,fetchedAt:Date.now(),pools:[{id:'effective',label:'可用积分',labelEn:'Available credits',amount:value(data.credits),unit:'credits'}]}];},{...options,allowDisabled:true});}
+function sunoRecord(profile,usage,after,server='codex-mcp:suno'){
   const handle=p=>typeof p?.handle==='string'&&p.handle.trim()&&p.handle.length<=100?p.handle.trim():null;
   const identity=handle(profile);if(!identity||identity!==handle(after))throw new Error('account_changed');
   const s=usage?.suno_account;if(!s||s.credits_remaining==null)throw new Error('invalid_response');
@@ -46,7 +46,7 @@ function sunoRecord(profile,usage,after){
   const billing=typeof s.renews_on==='string'&&/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(s.renews_on)?Date.parse(s.renews_on):null;
   const pools=[{id:'song_credits',label:'歌曲生成积分',labelEn:'Song-generation credits',amount:value(s.credits_remaining),unit:'credits',resource:'music',periodEnd:Number.isSafeInteger(billing)&&billing>0?billing:null}];
   if(s.download_credits_remaining!=null)pools.push({id:'download_credits',label:'下载额度',labelEn:'Download credits',amount:value(s.download_credits_remaining),unit:'credits',resource:'downloads'});
-  return{provider:'suno',scope:'codex-mcp:suno:'+hash(identity),account:'Suno MCP',source:'mcp',identityVerified:false,fetchedAt:Date.now(),pools};
+  return{provider:'suno',scope:server+':'+hash(identity),account:'Suno MCP',source:'mcp',identityVerified:false,fetchedAt:Date.now(),pools};
 }
 async function suno(options){return readOnlyMcp('suno',['account-me','account-usage'],async call=>{const before=await call('account-me'),usage=await call('account-usage'),after=await call('account-me');return[sunoRecord(before,usage,after)];},options);}
 module.exports={lovart,suno,sunoRecord,readOnlyMcp};

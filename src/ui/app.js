@@ -58,13 +58,16 @@
   }
   function newsContent() {
     const feed = state.resetFeed;
-    if (!state.settings.resetNews) return `<div class="reset-news"><div class="news-heading">${t('临时重置与发卡', 'RESET ANNOUNCEMENTS')}</div><p>${t('消息展示已关闭，可在设置中开启。', 'Announcements are disabled. Enable them in settings.')}</p></div>`;
+    const sources = Array.isArray(state.settings.resetNewsSources) ? state.settings.resetNewsSources : ['codex', 'antigravity'];
+    if (!state.settings.resetNews || !sources.length) return `<div class="reset-news"><div class="news-heading">${t('临时重置与发卡', 'RESET ANNOUNCEMENTS')}</div><p>${t('消息展示已关闭，可在设置中开启。', 'Announcements are disabled. Enable them in settings.')}</p></div>`;
     const fresh = window.resetModel.freshNews(feed, Date.now());
     const events = window.resetModel.activeNews(feed, Date.now());
     const upcoming = fresh && events.some(e => e.status === 'announced' && (!e.until || e.until > Date.now()));
     const upcomingReset = upcoming && events.some(e => e.kindKnown && e.type === 'direct_reset' && e.status === 'announced' && (!e.until || e.until > Date.now()));
-    const entries = events.slice(0, newsDetails ? 3 : 1).map(e => {
+    const entries = events.slice(0, newsDetails ? 4 : 2).map(e => {
       const credit = e.type === 'reset_credit';
+      const provider = e.provider || 'codex';
+      const providerLabel = e.providerLabel || (provider === 'antigravity' ? 'Antigravity' : 'Codex');
       const label = e.kindKnown ? (credit ? t('重置卡发放', 'Reset credits') : t('额度重置', 'Usage reset')) : t('重置消息（形式待核对）', 'Reset event (type unspecified)');
       const status = e.status === 'confirmed' ? (e.confirmation === 'source_post' ? t('原帖确认', 'Source confirmed') : e.confirmation === 'receipt_review' ? t('回执整理', 'Receipt review') : t('确认依据待核对', 'Basis unspecified')) : t('预告', 'Announced');
       let timing;
@@ -75,10 +78,10 @@
       else if (e.precision === 'window' && e.from) timing = t(`预计 ${eventDate(e.from)} 至 ${eventDate(e.until)}`, `Expected between ${eventDate(e.from)} and ${eventDate(e.until)}`);
       else timing = e.timeInferred ? t(`估计时段至 ${eventDate(e.until)}，以原帖为准`, `Estimated window through ${eventDate(e.until)}; check source`) : t(`预告最晚 ${eventDate(e.until)} 前，可能提前`, `Announced by ${eventDate(e.until)}; may happen earlier`);
       const scope = e.scopeKnown ? t(e.scope || '适用范围见原帖', 'Check source for eligible accounts') : t('适用账户范围尚未明确', 'Eligible accounts unspecified');
-      return `<div class="news-event"><div class="news-event-title"><strong>${esc(label)}</strong><span>${status}</span></div><p>${esc(timing)}</p><div class="news-source"><span>${esc(scope)}</span><button class="text-button" data-action="reset-news-source" data-event="${esc(e.id)}">${e.sourceUrl ? t('原帖 ↗', 'Source ↗') : t('消息页 ↗', 'Details ↗')}</button></div></div>`;
+      return `<div class="news-event"><div class="news-event-title"><span class="news-event-head"><span class="news-provider" data-provider="${esc(provider)}">${esc(providerLabel)}</span><strong>${esc(label)}</strong></span><span>${status}</span></div><p>${esc(timing)}</p><div class="news-source"><span>${esc(scope)}</span><button class="text-button" data-action="reset-news-source" data-event="${esc(e.id)}">${e.sourceUrl ? t('原帖 ↗', 'Source ↗') : t('消息页 ↗', 'Details ↗')}</button></div></div>`;
     }).join('');
     const status = feed?.status === 'disabled' || feed?.status === 'connecting' || !feed ? t('正在读取消息', 'Checking announcements') : !fresh ? t('消息源暂未更新，保留上次消息', 'Source unavailable or stale; showing last information') : upcomingReset ? t('有待执行预告，请先核对用卡时机', 'Upcoming reset; check before using a credit') : upcoming ? t('有待执行的消息预告，详情见原帖', 'Announcement pending; check the source for details') : t('当前没有待执行的重置预告', 'No upcoming reset has been announced');
-    return `<section class="reset-news ${upcoming ? 'prominent' : ''}" ${upcoming ? 'role="status"' : ''}><div class="news-heading"><span>${upcoming ? icon('alert') : ''}${upcomingReset ? t('有重置预告', 'UPCOMING RESET') : upcoming ? t('有新预告', 'NEW ANNOUNCEMENT') : t('临时重置与发卡', 'RESET ANNOUNCEMENTS')}</span>${events.length > 1 ? `<button class="text-button" data-action="news-details">${newsDetails ? t('收起', 'Less') : t('更多', 'More')}</button>` : ''}</div><p class="${fresh ? '' : 'news-stale'}">${status}</p>${entries}<div class="news-attribution">${t('AIHOT 整理 · 账户是否生效以实际额度为准', 'Via AIHOT · Account changes require actual usage data')}${feed?.checkedAt ? `<br>${t('来源核对于 ', 'Source checked ')}${esc(eventDate(feed.checkedAt))}` : ''}</div></section>`;
+    return `<section class="reset-news ${upcoming ? 'prominent' : ''}" ${upcoming ? 'role="status"' : ''}><div class="news-heading"><span>${upcoming ? icon('alert') : ''}${upcomingReset ? t('有重置预告', 'UPCOMING RESET') : upcoming ? t('有新预告', 'NEW ANNOUNCEMENT') : t('临时重置与发卡', 'RESET ANNOUNCEMENTS')}</span>${events.length > 2 ? `<button class="text-button" data-action="news-details">${newsDetails ? t('收起', 'Less') : t('更多', 'More')}</button>` : ''}</div><p class="${fresh ? '' : 'news-stale'}">${status}</p>${entries}<div class="news-attribution">${t('AIHOT 整理 · 账户是否生效以实际额度为准', 'Via AIHOT · Account changes require actual usage data')}${feed?.checkedAt ? `<br>${t('来源核对于 ', 'Source checked ')}${esc(eventDate(feed.checkedAt))}` : ''}</div></section>`;
   }
   function point(angle, radius, center = 80) { const a = angle * Math.PI / 180; return [center + radius * Math.cos(a), center + radius * Math.sin(a)]; }
   function arc(radius, value, center = 80) {
@@ -106,15 +109,20 @@
     const color = quotaColor(p, 'var(--accent)');
     const expiry = expiringCredit(), reminder = resetAttention() || pendingAnnouncement();
     const reminderLabel = expiry ? (expiry.stale ? t('重置卡即将到期（上次数据），展开查看', 'Reset credit expiring (last reading); open for details') : t('重置卡即将到期，展开查看', 'Reset credit expiring; open for details')) : t('有重置提醒，展开查看', 'Reset reminder; open for details');
-    const quotaLabel = quotaTone(p) ? t(`剩余 ${pct(p)}%，${quotaTone(p) === 'quota-critical' ? '额度即将用尽' : '额度偏低'}`, `${pct(p)}% remaining; ${quotaTone(p) === 'quota-critical' ? 'quota nearly depleted' : 'quota low'}`) + (stale() ? t('（上次读数）', ' (last reading)') : '') : '';
-    const label = [quotaLabel, expiry || reminder ? reminderLabel : t('查看 Codex 额度', 'View Codex usage')].filter(Boolean).join(' · ');
-    const expiring=state.creative?.rows?.filter(r=>r.expiring)||[],creativeLabel=t(`创作积分临期：${expiring.map(r=>r.name).join('、')}，点击查看`,`Creative credits expiring: ${expiring.map(r=>r.name).join(', ')}; view details`);
+    const tone = quotaTone(p);
+    const quotaLabel = tone === 'quota-critical' ? t('额度即将用尽', 'quota nearly depleted') : tone ? t('额度偏低', 'quota low') : '';
+    const period = p?.minutes === 10080 ? t('本周', 'Weekly') : p?.minutes === 300 ? t('5 小时', '5-hour') : p ? t(`${p.minutes} 分钟`, `${p.minutes}-minute`) : '';
+    const readingLabel = p ? t(`${period}剩余 ${pct(p)}%`, `${period} quota: ${pct(p)}% remaining`) : t('额度未知', 'Usage unavailable');
+    const label = [readingLabel, quotaLabel, p && stale() ? t('（上次读数）', '(last reading)') : '', expiry || reminder ? reminderLabel : t('查看 Codex 额度', 'View Codex usage')].filter(Boolean).join(' · ');
+    const creativeAlerts=state.creative?.rows?.filter(r=>r.attentionDate||r.expiring)||[];
+    const creativeLabel=t(`创作积分提醒，${creativeAlerts.map(r=>r.name).join('、')}，点击查看`,`Creative credit reminders for ${creativeAlerts.map(r=>r.name).join(', ')}`);
     return `<div class="micro-wrap"><button class="micro ${quotaTone(p)} ${stale() ? 'stale' : ''} ${expiry ? 'credit-urgent' : reminder ? 'has-reset' : ''}" data-action="toggle" aria-label="${esc(label)}" title="${esc(label + ' · ' + t('悬停查看 · 拖动调整 · 双击归位', 'Hover to view · Drag to move · Double-click to reset'))}">
       <svg viewBox="0 0 46 46" aria-hidden="true"><path d="${arc(19.5, 100, 23)}" fill="none" stroke="var(--line)" stroke-width="1.5"/>
       <path d="${arc(19.5, value, 23)}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/>
       <path d="${arc(16, weekly?.remaining ?? 0, 23)}" fill="none" stroke="${quotaColor(weekly, 'var(--cool)')}" stroke-width="1" opacity=".7"/>
       ${[0, 25, 50, 75, 100].map(v => { const a = point(135 + v * 2.7, 20, 23), b = point(135 + v * 2.7, 22, 23); return `<path d="M${a}L${b}" stroke="var(--muted)" stroke-width=".7"/>`; }).join('')}</svg>
-      <span class="reading">${pct(p)}</span><span class="unit">${p?.minutes === 10080 ? 'WEEK' : p?.minutes === 300 ? '5H' : p ? `${p.minutes}M` : 'CODEX'}</span>${expiry || reminder ? `<span class="reset-dot ${expiry ? 'credit-dot' : ''}" role="img" aria-label="${esc(reminderLabel)}">!</span>` : ''}${stale() ? '<span class="live-dot"></span>' : ''}</button>${expiring.length?`<button class="creative-dot ${expiring.some(r=>r.criticalExpiry)?'is-critical':''}" data-action="open-creative" aria-label="${esc(creativeLabel)}" title="${esc(creativeLabel)}">${icon('creative')}</button>`:''}</div>`;
+      ${Number.isFinite(p?.remaining) ? `<progress class="footer-meter" max="100" value="${pct(p)}" aria-hidden="true"></progress>` : ''}
+      <span class="reading">${pct(p)}${p ? '<span class="footer-percent">%</span>' : ''}</span><span class="unit">${p?.minutes === 10080 ? 'WEEK' : p?.minutes === 300 ? '5H' : p ? `${p.minutes}M` : 'CODEX'}</span>${expiry || reminder ? `<span class="reset-dot ${expiry ? 'credit-dot' : ''}" role="img" aria-label="${esc(reminderLabel)}">!</span>` : ''}${stale() ? '<span class="live-dot"></span>' : ''}</button>${creativeAlerts.length?`<button class="creative-dot ${creativeAlerts.some(r=>r.criticalExpiry)?'is-critical':''}" data-action="open-creative" aria-label="${esc(creativeLabel)}" title="${esc(creativeLabel)}">${icon('creative')}</button>`:''}</div>`;
   }
   function time(w) {
     if (!w?.resetsAt) return { time: '—', hint: t('重置时间未知', 'Reset time unavailable') };
@@ -208,7 +216,11 @@
       ${toggle('autostart', state.host.platform === 'win32' ? t('随 Codex 启动', 'Start with Codex') : t('开机启动', 'Launch at login'), state.host.platform === 'win32' ? t('打开 Codex 自动运行；后台助手随登录启动', 'Open with Codex; helper starts at sign-in') : t('登录电脑后自动运行', 'Start when you sign in'))}
       ${toggle('notifications', t('Codex 重置卡到期提醒', 'Codex reset credit expiry'), t('到期前 48 / 24 小时，静默通知', 'Silent notices within 48 / 24 hours'))}
       ${toggle('resetReminders', t('Codex 额度重置提醒', 'Codex usage reset reminders'), t('余量 ≥30% 时，周额度提前 24 小时提醒。各周期另有 4、2、1 小时提醒，也通知新预告。', 'At ≥30% remaining, weekly quota gets a 24h reminder. All windows have 4h, 2h and 1h reminders. Also notify for new announcements.'))}
-      ${toggle('resetNews', t('临时重置与发卡消息', 'Public reset announcements'), t('匿名读取 AIHOT，每 5 分钟核对；仅程序运行时', 'Read AIHOT anonymously every 5 min while the app is active'))}
+      ${toggle('resetNews', t('临时重置与发卡消息', 'Public reset announcements'), t('匿名读取 AIHOT（Codex、Antigravity），每 5 分钟核对；仅程序运行时', 'Read AIHOT (Codex, Antigravity) anonymously every 5 min while active'))}
+      ${s.resetNews ? `<div class="news-sources" role="group" aria-label="${t('重置消息订阅平台', 'Reset announcement sources')}">${[['codex', 'Codex'], ['antigravity', 'Antigravity']].map(([id, label]) => {
+        const active = (Array.isArray(s.resetNewsSources) ? s.resetNewsSources : ['codex', 'antigravity']).includes(id);
+        return `<button type="button" class="news-source-chip" data-action="reset-news-source-toggle" data-event="${id}" aria-pressed="${active}">${label}</button>`;
+      }).join('')}</div>` : ''}
       ${toggle('hideCursor', t('隐藏 Cursor', 'Hide Cursor'), t('在编程工具看板中隐藏 Cursor，并暂停读取', 'Hide Cursor in Coding tools and pause its reads'))}
       <div class="settings-actions"><button class="text-button" data-action="reset-position">${t('恢复默认位置', 'Reset position')}</button><button class="text-button" data-action="check-update">${t('检查更新', 'Check for updates')}</button><button class="text-button" data-action="source">GitHub ↗</button></div>
       ${state.update.state !== 'idle' ? `<div class="notice">${updateLabel()}${state.update.state === 'available' ? `<br><button class="text-button" data-action="releases">${t('前往下载更新', 'Download update')} ↗</button>` : ''}</div>` : ''}
@@ -225,7 +237,8 @@
     const settings = screenName === 'settings';
     const header = `<header class="header"><div class="brand-mark">${icon(symbols[tab])}</div><div class="brand">${t('刻度', 'GAUGE')}<small>CODEX GAUGE</small></div><span class="spacer"></span>
       ${button('credit-center', t('全部 AI 工具额度', 'All AI tool quotas'), 'gauge')}${settings ? button('back', t('返回额度', 'Back to usage'), 'back') : button('settings-page', t('设置', 'Settings'), 'settings')}${button('close', t('关闭面板', 'Close panel'), 'close')}</header>`;
-    const tabs = `<div class="panel-tabs" role="tablist" aria-label="${t('额度看板', 'Quota panels')}">${tabIds.map(id => `<button id="tab-${id}" role="tab" type="button" data-action="panel-tab" data-event="${id}" aria-controls="panel-${id}" aria-selected="${!settings && tab === id}" tabindex="${tab === id ? 0 : -1}">${icon(symbols[id])}<span>${titles[id]}</span>${id === 'creative' && state.creative?.expiring ? `<span class="creative-entry-count" aria-label="${t(`${state.creative.expiring} 项临期`, `${state.creative.expiring} expiring`)}">${state.creative.expiring}</span>` : ''}</button>`).join('')}</div>`;
+    const creativeCount = state.creative?.attention ?? state.creative?.expiring ?? 0;
+    const tabs = `<div class="panel-tabs" role="tablist" aria-label="${t('额度看板', 'Quota panels')}">${tabIds.map(id => `<button id="tab-${id}" role="tab" type="button" data-action="panel-tab" data-event="${id}" aria-controls="panel-${id}" aria-selected="${!settings && tab === id}" tabindex="${tab === id ? 0 : -1}">${icon(symbols[id])}<span>${titles[id]}</span>${id === 'creative' && creativeCount ? `<span class="creative-entry-count" aria-label="${t(`${creativeCount} 项创作积分提醒`, `${creativeCount} creative credit reminders`)}">${creativeCount}</span>` : ''}</button>`).join('')}</div>`;
     let body;
     if (!settings && tab === 'creative') body = window.creativePanel.markup({ state, t, esc, icon });
     else if (!settings && tab === 'coding') body = codingMarkup();
@@ -440,6 +453,11 @@
     if (name === 'settings-page' || name === 'back') { screenName = name === 'back' ? 'gauge' : 'settings'; render(true); return; }
     if (name === 'credits') { details = !details; render(true); return; }
     if (name === 'news-details') { newsDetails = !newsDetails; render(true); return; }
+    if (name === 'reset-news-source-toggle') {
+      const current = Array.isArray(state.settings.resetNewsSources) ? state.settings.resetNewsSources : ['codex', 'antigravity'];
+      const next = current.includes(value) ? current.filter(id => id !== value) : [...current, value];
+      return action('settings', { resetNewsSources: next });
+    }
     if (preview) {
       if (name === 'settings') { Object.assign(state.settings, value); state.dark = state.settings.theme !== 'light'; render(true); }
       if (name === 'check-update') { state.update = { state: 'current' }; render(true); }

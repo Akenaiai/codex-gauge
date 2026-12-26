@@ -113,3 +113,8 @@ test('read-only MCP exposes timestamped capability snapshots and accepts older i
   const old=JSON.parse(fs.readFileSync(path.join(directory,'credit-center.json')));delete old.connectionAccess;delete old.connectionObservedAt;fs.writeFileSync(path.join(directory,'credit-center.json'),JSON.stringify(old));
   result=await read();assert.equal(result.tools[0].access,null);assert.equal(result.accessObservedAt,null);
 });
+test('dreamina-canvas native CLI satisfies jimeng component detection',()=>{
+  const f=fixture();f.binary('dreamina-canvas');const p=probeComponents(f.options);
+  assert.equal(p.checks.dreamina_cli,true);
+  assert.equal(accessFor(tool('jimeng'),{probe:p}).query.canAttempt,true);
+});

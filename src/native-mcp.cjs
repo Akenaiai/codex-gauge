@@ -5,10 +5,15 @@ const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
-const { runwayRecord, recraftRecord, recraftResponse } = require('./creative-providers.cjs');
+const { runwayRecord, recraftRecord, recraftResponse, klingRecord } = require('./creative-providers.cjs');
+const { tapnowRecord } = require('./tapnow-credit.cjs');
+const { sunoRecord } = require('./codex-mcp-credit.cjs');
 const definitions = Object.freeze({
   runway: { endpoint: 'https://mcp.runwayml.com/mcp', metadata: 'https://mcp.runwayml.com/.well-known/oauth-protected-resource/mcp', tools: ['whoami'] },
-  recraft: { endpoint: 'https://mcp.recraft.ai/mcp', metadata: 'https://mcp.recraft.ai/.well-known/oauth-protected-resource', tools: ['get_user'] }
+  recraft: { endpoint: 'https://mcp.recraft.ai/mcp', metadata: 'https://mcp.recraft.ai/.well-known/oauth-protected-resource', tools: ['get_user'] },
+  tapnow: { endpoint: 'https://mcp.tapnow.ai/api/agent-gateway/mcp/general/mcp', metadata: 'https://mcp.tapnow.ai/.well-known/oauth-protected-resource/api/agent-gateway/mcp/general/mcp', authServer: 'https://oauth.tapnow.ai', tools: ['get_tapies_balance'] },
+  suno: { endpoint: 'https://api.suno.com/mcp', metadata: 'https://api.suno.com/.well-known/oauth-protected-resource/mcp', authServer: 'https://studio-api-prod.suno.com/api/v2/external/oauth', tools: ['account-me', 'account-usage'] },
+  kling: { endpoint: 'https://klingai.com/mcp', metadata: 'https://klingai.com/.well-known/oauth-protected-resource/mcp', authServer: 'https://klingai.com/auth', scope: 'account.credit.read', tools: ['query_membership_and_credits'] }
 });
 const fail = code => { throw new Error(code); };
 const opaque = value => typeof value === 'string' && value.length > 0 && value.length <= 16384 && !/[\r\n]/.test(value);
@@ -88,16 +93,21 @@ class NativeMcp extends EventEmitter {
   }
   async discover(id, signal) {
     const d = definitions[id]; if (!d) fail('unsupported');
-    const origin = new URL(d.endpoint).origin, resource = await this.json(d.metadata, {}, signal);
-    if (resource.resource !== d.endpoint || resource.authorization_servers?.length !== 1 || resource.authorization_servers[0] !== origin) fail('invalid_response');
-    const auth = await this.json(origin + '/.well-known/oauth-authorization-server', {}, signal);
-    if (auth.issuer !== origin || !auth.code_challenge_methods_supported?.includes('S256') || !auth.token_endpoint_auth_methods_supported?.includes('none')) fail('invalid_response');
-    for (const key of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) official(auth[key], origin);
+    const authServer = (d.authServer || new URL(d.endpoint).origin).replace(/\/$/, '');
+    const authOrigin = new URL(authServer).origin;
+    const resource = await this.json(d.metadata, {}, signal);
+    if (resource.resource !== d.endpoint || resource.authorization_servers?.length !== 1 || resource.authorization_servers[0].replace(/\/$/, '') !== authServer) fail('invalid_response');
+    const auth = await this.json(authServer + '/.well-known/oauth-authorization-server', {}, signal);
+    if (auth.issuer?.replace(/\/$/, '') !== authServer || !auth.code_challenge_methods_supported?.includes('S256') || !auth.token_endpoint_auth_methods_supported?.includes('none')) fail('invalid_response');
+    for (const key of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) official(auth[key], authOrigin);
     if (!Array.isArray(resource.scopes_supported) || !resource.scopes_supported.every(s => typeof s === 'string' && /^[\w:.-]{1,80}$/.test(s))) fail('invalid_response');
-    return { issuer: origin, authorization: auth.authorization_endpoint, token: auth.token_endpoint, registration: auth.registration_endpoint, scope: id === 'runway' ? 'api:read_write' : resource.scopes_supported.join(' ') };
+    if (d.scope && !resource.scopes_supported.includes(d.scope)) fail('permission_denied');
+    const scope = id === 'runway' ? 'api:read_write' : (d.scope || resource.scopes_supported.join(' '));
+    return { issuer: auth.issuer, authorization: auth.authorization_endpoint, token: auth.token_endpoint, registration: auth.registration_endpoint, scope };
   }
   async token(id, metadata, client, params, signal) {
-    official(metadata.token, new URL(definitions[id].endpoint).origin);
+    const d = definitions[id];
+    official(metadata.token, new URL(d.authServer || d.endpoint).origin);
     const r = await this.response(metadata.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: new URLSearchParams({ ...params, client_id: client, resource: definitions[id].endpoint }).toString() }, signal);
     const body = await bounded(r);
     if (!r.ok || body.error) fail(['invalid_grant', 'invalid_client'].includes(body.error) || r.status === 401 ? 'login_required' : r.status === 403 || body.error === 'invalid_scope' ? 'permission_denied' : 'query_failed');
@@ -127,7 +137,7 @@ class NativeMcp extends EventEmitter {
       if (req.method !== 'GET' || req.headers.host !== new URL(redirect).host || url.origin !== new URL(redirect).origin || url.pathname !== callbackPath || url.searchParams.getAll('state').length !== 1 || url.searchParams.get('state') !== state || url.searchParams.has('iss') && url.searchParams.get('iss') !== metadata.issuer || ['code','error','iss'].some(k => url.searchParams.getAll(k).length > 1)) return deny();
       const code = url.searchParams.get('code'), error = url.searchParams.get('error');
       if ((!opaque(code) && !error) || code && error) return deny();
-      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Return to Gauge / 请返回刻度查看连接结果');
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(error ? 'Authorization cancelled / 授权未完成，请返回刻度查看' : 'Authorization succeeded! You can close this tab and return to Codex Gauge.\n授权成功！可以直接关闭此页面，回到刻度查看最新积分。');
       if (error) rejectCode(Error('authorization_denied')); else resolveCode(code);
       server.close();
     });
@@ -201,8 +211,15 @@ class NativeMcp extends EventEmitter {
     await call('notifications/initialized', {}, true);
     const listed = await call('tools/list', {}); if (!d.tools.every(name => listed?.tools?.some(t => t.name === name))) fail('permission_denied');
     const read = async name => { const r = await call('tools/call', { name, arguments: {} }); if (r?.isError) fail('query_failed'); if (id === 'recraft') return recraftResponse(r); if (r?.structuredContent) return r.structuredContent; const texts = r?.content?.filter(c => c.type === 'text'); if (texts?.length !== 1) fail('invalid_response'); try { return JSON.parse(texts[0].text); } catch { fail('invalid_response'); } };
+    if (id === 'tapnow') return [tapnowRecord(await read('get_tapies_balance'), 'gauge-native:tapnow')];
+    if (id === 'suno') {
+      const before = await read('account-me'), usage = await read('account-usage'), after = await read('account-me');
+      return [sunoRecord(before, usage, after, 'gauge-native:suno')];
+    }
     const before = await read(d.tools[0]), after = await read(d.tools[0]);
-    return [id === 'runway' ? runwayRecord(before, after, 'gauge-native:runway') : recraftRecord(before, after, 'gauge-native:recraft')];
+    if (id === 'runway') return [runwayRecord(before, after, 'gauge-native:runway')];
+    if (id === 'kling') return [klingRecord(before, after, 'mcp', 'gauge-native:kling')];
+    return [recraftRecord(before, after, 'gauge-native:recraft')];
   }
   stop() { this.stopped = true; for (const id of this.pending.keys()) this.cancel(id); }
 }

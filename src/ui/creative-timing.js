@@ -28,5 +28,10 @@
     if(status==='empty')return null;
     return dates.filter(d=>d.kind==='expiry'&&!d.daily&&(d.amount==null||d.amount>0)&&expiryRules.allows({...d,provider:d.provider||provider},preferences,now)&&timing(d,now)?.near).sort((a,b)=>timing(a,now).order-timing(b,now).order)[0]||null;
   }
-  return{timing,selectDates,priorityExpiry};
+  function renewalToday(dates,now=Date.now()){
+    const today = new Date(now).toDateString();
+    return dates.find(d => d.kind === 'reset' && !d.daily && d.notify !== false &&
+      new Date(timing(d,now)?.order).toDateString() === today) || null;
+  }
+  return{timing,selectDates,priorityExpiry,renewalToday};
 });

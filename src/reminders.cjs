@@ -21,7 +21,7 @@ function newsPlan(feed, previous, ledger, snapshot, now = Date.now(), deliveries
     // Existing confirmations form a baseline; only new transitions notify.
     const announce = upcoming && (!old || changed) || (changed || initialized && !old) && e.status === 'confirmed' && now - e.updatedAt <= 86400000;
     let stage = 'change';
-    const urgent = upcoming && e.kindKnown && e.type === 'direct_reset' && !e.timeInferred && e.until > now && e.until - now <= 2 * HOUR &&
+    const urgent = (!e.provider || e.provider === 'codex') && upcoming && e.kindKnown && e.type === 'direct_reset' && !e.timeInferred && e.until > now && e.until - now <= 2 * HOUR &&
       freshQuota(snapshot, now) && resetWindows(snapshot, now).some(w => w.remaining >= 30);
     if (urgent) stage = e.until - now <= HOUR ? '1h' : '2h';
     const key = `news:${e.id}:${e.signature}:${stage}`;

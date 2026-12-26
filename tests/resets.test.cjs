@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { parseFeed, ResetFeed, sourceLink } = require('../src/reset-feed.cjs');
+const { parseFeed, ResetFeed, sourceLink, SOURCES } = require('../src/reset-feed.cjs');
 const { resetAlerts, newsPlan } = require('../src/reminders.cjs');
 const { attention, expiringCredit } = require('../src/ui/reset-model.js');
 const { cleanSettings } = require('../src/domain.cjs');
@@ -107,15 +107,15 @@ test('untrusted feed text and links are constrained; malformed or empty payloads
 test('feed uses recent endpoint, conditional requests and 304 without refreshing source collection time', async () => {
   let time = NOW, calls = [];
   const body = { schemaVersion: 1, checkedAt: new Date(NOW).toISOString(), events: [event()] };
-  const service = new ResetFeed({ clock: () => time, request: async (url, options) => {
+  const service = new ResetFeed({ sources: ['codex'], clock: () => time, request: async (url, options) => {
     calls.push({ url, headers: options.headers });
     return calls.length === 1 ? new Response(JSON.stringify(body), { headers: { ETag: 'sample-tag' } }) : new Response(null, { status: 304 });
   } });
   service.active = true;
   try {
-    await service.refresh(); clearTimeout(service.timer);
+    await service.refresh(); for (const entry of service.entries.values()) clearTimeout(entry.timer);
     assert.ok(calls[0].url.endsWith('/recent'));
-    time += 5 * 60000; await service.refresh(); clearTimeout(service.timer);
+    time += 5 * 60000; await service.refresh(); for (const entry of service.entries.values()) clearTimeout(entry.timer);
     assert.equal(calls[1].headers['If-None-Match'], 'sample-tag');
     assert.equal(service.state().checkedAt, NOW); assert.equal(service.state().fetchedAt, time);
   } finally { service.stop(); }
@@ -123,24 +123,66 @@ test('feed uses recent endpoint, conditional requests and 304 without refreshing
 test('rate limits and malformed data retain prior snapshot and honor Retry-After', async () => {
   let time = NOW, calls = 0;
   const body = { schemaVersion: 1, checkedAt: new Date(NOW).toISOString(), events: [event()] };
-  const service = new ResetFeed({ clock: () => time, request: async () => ++calls === 1 ? new Response(JSON.stringify(body))
+  const service = new ResetFeed({ sources: ['codex'], clock: () => time, request: async () => ++calls === 1 ? new Response(JSON.stringify(body))
     : calls === 2 ? new Response('', { status: 429, headers: { 'Retry-After': '900' } }) : new Response('{}') });
   service.active = true;
   try {
-    await service.refresh(); clearTimeout(service.timer);
+    await service.refresh(); for (const entry of service.entries.values()) clearTimeout(entry.timer);
     const id = service.state().events[0].id;
-    time += 5 * 60000; await service.refresh(); clearTimeout(service.timer);
+    time += 5 * 60000; await service.refresh(); for (const entry of service.entries.values()) clearTimeout(entry.timer);
     assert.equal(service.status, 'offline'); assert.equal(service.state().events[0].id, id);
     assert.equal(service.nextAt, time + 900000);
-    await service.refresh(); clearTimeout(service.timer); assert.equal(calls, 2);
-    time = service.nextAt; await service.refresh(); clearTimeout(service.timer);
+    await service.refresh(); for (const entry of service.entries.values()) clearTimeout(entry.timer); assert.equal(calls, 2);
+    time = service.nextAt; await service.refresh(); for (const entry of service.entries.values()) clearTimeout(entry.timer);
     assert.equal(service.state().events[0].id, id); assert.equal(service.status, 'offline');
   } finally { service.stop(); }
 });
+test('multi-source feed merges Codex and Antigravity, accepts healthy empty feeds and isolates Codex quota urgency', async () => {
+  const agBody = {
+    schemaVersion: 1,
+    checkedAt: new Date(NOW).toISOString(),
+    monitor: { status: 'healthy', lastVerifiedAt: new Date(NOW).toISOString() },
+    outage: null,
+    events: [event({ id: 'ag-reset', presentation: { kindExplicit: true, scopeKnown: true, audienceZh: '所有人', productsZh: 'Gemini' } })]
+  };
+  const codexBody = {
+    schemaVersion: 1,
+    checkedAt: new Date(NOW - 60000).toISOString(),
+    monitor: { status: 'healthy', lastVerifiedAt: new Date(NOW - 60000).toISOString() },
+    outage: null,
+    events: []
+  };
+  const seenUrls = [];
+  const service = new ResetFeed({
+    clock: () => NOW,
+    request: async url => {
+      seenUrls.push(url);
+      return new Response(JSON.stringify(url.includes('antigravity') ? agBody : codexBody));
+    }
+  });
+  service.active = true;
+  try {
+    await service.refresh();
+    for (const entry of service.entries.values()) clearTimeout(entry.timer);
+    assert.deepEqual(seenUrls.sort(), [SOURCES.antigravity.url, SOURCES.codex.url].sort());
+    const state = service.state();
+    assert.equal(state.status, 'ready');
+    assert.equal(state.events.length, 1);
+    assert.equal(state.events[0].provider, 'antigravity');
+    assert.equal(state.events[0].providerLabel, 'Antigravity');
+    assert.equal(state.events[0].scope, '所有人 · Gemini');
+    assert.equal(state.events[0].pageUrl, SOURCES.antigravity.page);
+    const plan = newsPlan(state, {}, {}, quota(), NOW);
+    assert.equal(plan.alerts.length, 1);
+    assert.equal(plan.alerts[0].urgent, false);
+  } finally { service.stop(); }
+});
 test('new reminder preferences preserve existing choices and support independent opt out', () => {
-  const s = cleanSettings({ notifications: false, resetReminders: false, resetNews: false, autostart: true });
+  const s = cleanSettings({ notifications: false, resetReminders: false, resetNews: false, resetNewsSources: ['antigravity', 'unknown'], autostart: true });
   assert.equal(s.notifications, false); assert.equal(s.resetReminders, false); assert.equal(s.resetNews, false); assert.equal(s.autostart, true);
+  assert.deepEqual(s.resetNewsSources, ['antigravity']);
   assert.equal(cleanSettings().resetReminders, true);
+  assert.deepEqual(cleanSettings().resetNewsSources, ['codex', 'antigravity']);
 });
 test('credit visual urgency uses 48h/24h boundaries and retains last known expiry while distinguishing stale data', () => {
   const snapshot = hours => ({ ...quota(), credits: [{ expiresAt: NOW + hours * HOUR }] });

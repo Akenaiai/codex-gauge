@@ -1,7 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.creativeExpiry=api;})(typeof window!=='undefined'?window:this,function(){
   'use strict';
   const DEFAULT_THRESHOLD=100;
-  const providers=new Set(['xyq','jimeng','lovart','runway','kling','recraft','ideogram','tapnow','suno','chatcut','adobe','canva','comfy-local','minimax']);
+  const providers=new Set(['xyq','jimeng','workrally','capcut-hub','lovart','runway','kling','recraft','ideogram','tapnow','suno','chatcut','adobe','canva','comfy-local','minimax']);
   const isCreative=provider=>providers.has(provider);
   const validThreshold=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=1e12;
   function clean(input={},now=Date.now()){
@@ -20,12 +20,14 @@
     return Number.isFinite(event.amount)&&event.amount>0;
   }
   function stage(time){return time?.near?(time.critical?'critical':(time.dateOnly?time.days<=3:time.remaining<=3*86400000)?'soon':'watch'):null;}
+  function verifiesUnknownAmount(event,preferences={},now=Date.now()){
+    return event.source === 'user' && event.verifyWithoutAmount === true && event.amount == null &&
+      !event.daily && !(preferences?.dismissed?.[batchKey(event)] > now);
+  }
   function shouldNotify(event,preferences={},now=Date.now()){
     const expiry=event.kind==='expiry'||event.scheduleKind==='expiry';
     if(!expiry||!isCreative(event.provider))return true;
-    const verify = event.source === 'user' && event.verifyWithoutAmount === true && event.amount == null &&
-      !event.daily && !(preferences?.dismissed?.[batchKey(event)] > now);
-    return (verify || allows(event,preferences,now))&&(event.dateOnly?event.days>=0&&event.days<=3:event.at>now&&event.at-now<=3*86400000);
+    return (verifiesUnknownAmount(event,preferences,now) || allows(event,preferences,now))&&(event.dateOnly?event.days>=0&&event.days<=3:event.at>now&&event.at-now<=3*86400000);
   }
-  return{DEFAULT_THRESHOLD,isCreative,validThreshold,clean,threshold,batchKey,allows,stage,shouldNotify};
+  return{DEFAULT_THRESHOLD,isCreative,validThreshold,clean,threshold,batchKey,allows,stage,verifiesUnknownAmount,shouldNotify};
 });

@@ -65,6 +65,15 @@ test('all windows stay within multi-monitor bounds including negative coordinate
   const panel = placePanel({ x: -70, y: 20, width: 52, height: 52 }, work);
   assert.ok(panel.x + panel.width <= 0); assert.equal(panel.y, 0);
 });
+test('wide profile rows dock at the trailing edge with an independent drag offset', () => {
+  const area = { x: -1920, y: 0, width: 1920, height: 1040 };
+  const anchor = { x: -1560, y: 1010, footer: true };
+  const settings = cleanSettings({ offset: { x: 0, y: -39 } });
+  assert.deepEqual(placeBadge(anchor, area, settings.footerOffset), { x: -1634, y: 992, width: 68, height: 36 });
+  const moved = cleanSettings({ ...settings, footerOffset: { x: -20, y: -4 } });
+  assert.equal(placeBadge(anchor, area, moved.footerOffset).x, -1654);
+  assert.deepEqual(moved.offset, { x: 0, y: -39 });
+});
 test('settings save immediately, reload, and preserve corrupt existing data', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gauge-settings-test-'));
   const store = new Store(dir); store.save({ language: 'en', offset: { x: 15, y: -22 }, notifications: true });

@@ -24,6 +24,6 @@ When you enter an expiry date in Credit center, you can opt in to a verification
 
 **Dismiss this batch** removes that batch's expiry emphasis and future notices across restarts. It is scoped to the account, pool and expiry date. Other pools and subsequent batches remain eligible. Balances and dates remain visible, and Codex reminders remain independent.
 
-The small Codex gauge keeps its quota reading and reset marker. A separate image icon identifies creative expiry and opens the creative panel directly. The creative entry shows the number of expiring platforms. Notifications name their source; creative expiry uses its own notification group and click destination. Ordinary reopening still starts on Codex.
+The small Codex gauge keeps its quota reading and reset marker. A separate image icon opens the creative panel. The icon and tab count cover expiring platforms, scheduled renewals due today and opted-in expiry checks for batches with unknown balances. The panel shows these records even when the latest balance is unavailable. Scheduled renewals and expiry checks carry verification labels. Creative expiry and scheduled-renewal notifications open the creative panel. Ordinary reopening starts on Codex.
 
 Settings and dismissal receipts stay in the existing local credit-center store. No new service, provider sign-in, generation request or telemetry is introduced. Automated and isolated Windows checks do not establish natural future notification delivery or Mac behavior.

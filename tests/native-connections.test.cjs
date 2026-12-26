@@ -152,3 +152,48 @@ test('disconnect remains closed after a failed center save and restart',async t=
  const{n,vault,dir}=setup(t);vault.set('runway',grant());const c=new CreditCenter(dir,{home:dir,env:{PATH:''},nativeMcp:n});c.ensureTool('runway');c.put(cleanRecord({provider:'runway',scope:'old-native-team',source:'mcp',identityVerified:true,fetchedAt:Date.now(),pools:[{id:'effective',amount:9,unit:'credits'}]}),false);c.persist();c.store.save=()=>{throw Error('disk');};c.nativeAction('disconnect','runway');assert.equal(vault.get('runway'),null);
  const restarted=new CreditCenter(dir,{home:dir,env:{PATH:''},nativeMcp:n});restarted.rescan();assert.equal(restarted.state().records.length,0);assert.equal(restarted.state().tools[0].queryReady,false);
 });
+test('TapNow, Suno and Kling native OAuth support official separate auth servers and read-only quota calls',async t=>{
+ const cases=[
+  {id:'tapnow',auth:'https://oauth.tapnow.ai',scopes:['mcp.tools.invoke','mcp.tools.read'],expectedScope:'mcp.tools.invoke mcp.tools.read',
+   tools:[{name:'get_tapies_balance'}],call:()=>({structuredContent:{kind:'tapnow.tapies_balance.v1',unit:'tapies',spendable_tapies:1234,wallet:{available:1234,on_hold:0,total:1234}}}),expectedAmount:1234},
+  {id:'suno',auth:'https://studio-api-prod.suno.com/api/v2/external/oauth',scopes:['profile:read','offline_access'],expectedScope:'profile:read offline_access',
+   tools:[{name:'account-me'},{name:'account-usage'}],call:name=>name==='account-me'?{structuredContent:{handle:'synthetic-user'}}:{structuredContent:{suno_account:{credits_remaining:500,download_credits_remaining:10}}},expectedAmount:500},
+  {id:'kling',auth:'https://klingai.com/auth',scopes:['generation.create','account.credit.read'],expectedScope:'account.credit.read',
+   tools:[{name:'query_membership_and_credits'}],call:()=>({structuredContent:{user_id:'kling-u1',availableRemainCredits:88.5,membershipTypeDescription:'Pro'}}),expectedAmount:88.5},
+ ];
+ for(const item of cases){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gauge-native-'+item.id+'-')),vault=new OAuthVault(dir,crypt);
+  const d=definitions[item.id];let authScope=null;
+  const fetcher=async(url,opt={})=>{
+   if(url===d.metadata)return json({resource:d.endpoint,authorization_servers:[item.auth],scopes_supported:item.scopes});
+   if(url===item.auth+'/.well-known/oauth-authorization-server')return json({issuer:item.auth,authorization_endpoint:item.auth+'/authorize',token_endpoint:item.auth+'/token',registration_endpoint:item.auth+'/register',code_challenge_methods_supported:['S256'],token_endpoint_auth_methods_supported:['none']});
+   if(url===item.auth+'/register'){const b=JSON.parse(opt.body);return json({client_id:'synthetic-client',redirect_uris:b.redirect_uris,token_endpoint_auth_method:'none'});}
+   if(url===item.auth+'/token')return json({access_token:'synthetic-access',refresh_token:'synthetic-refresh',token_type:'Bearer',expires_in:3600});
+   if(url===d.endpoint){
+    const b=JSON.parse(opt.body);if(b.method==='notifications/initialized')return new Response(null,{status:202});
+    const result=b.method==='initialize'?{protocolVersion:'2025-03-26'}:b.method==='tools/list'?{tools:item.tools}:item.call(b.params.name);
+    return json({jsonrpc:'2.0',id:b.id,result});
+   }
+   throw Error('unexpected '+url);
+  };
+  const n=new NativeMcp(vault,{fetch:fetcher,authorizationTimeout:1500,openExternal:async url=>{const u=new URL(url);authScope=u.searchParams.get('scope');await callback(u);}});
+  t.after(()=>n.stop());
+  const c=new CreditCenter(dir,{home:dir,env:{PATH:''},nativeMcp:n});c.setConnectionPreferences({provider:item.id,followed:true});
+  assert.equal(c.state().tools.find(x=>x.id===item.id).access.query.route,'native_mcp');
+  c.nativeAction('connect',item.id);await n.pending.get(item.id).done;
+  assert.equal(authScope,item.expectedScope);
+  assert.equal(n.state(item.id).connected,true);
+  assert.equal(c.records.find(r=>r.provider===item.id).pools[0].amount,item.expectedAmount);
+ }
+});
+
+test('Kling discovery refuses broader permissions when credit read access is missing', async t => {
+  const { n } = setup(t);
+  const d = definitions.kling;
+  n.json = async url => url === d.metadata
+    ? { resource: d.endpoint, authorization_servers: [d.authServer], scopes_supported: ['generation.create'] }
+    : { issuer: d.authServer, code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'],
+        authorization_endpoint: d.authServer + '/authorize', token_endpoint: d.authServer + '/token',
+        registration_endpoint: d.authServer + '/register' };
+  await assert.rejects(n.discover('kling'), /permission_denied/);
+});

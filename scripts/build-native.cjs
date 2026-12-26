@@ -15,6 +15,7 @@ const helpers = [
   ['GaugeHost', 'exe', references],
   ['CursorUsage', 'exe', references],
   ['QoderUsage', 'exe', [...references, '/reference:System.Web.Extensions.dll']],
+  ['WorkRallyUsage', 'exe', [...references, '/reference:System.Web.Extensions.dll']],
   ['DevinUsage', 'exe', []],
   ['GaugeStarter', 'winexe', ['/reference:Microsoft.CSharp.dll', '/reference:System.Core.dll', '/reference:System.Web.Extensions.dll']]
 ];
