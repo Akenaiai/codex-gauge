@@ -171,8 +171,12 @@
   }
   function anchorNotice() {
     if (state.host.platform !== 'darwin' || state.host.anchored) return '';
+    if (!state.settings.macAnchorEnabled && screenName !== 'settings') return '';
+    if (!state.settings.macAnchorEnabled && state.host.menuReading) {
+      return `<div class="notice">${t('菜单栏正在显示剩余额度。头像跟随为可选功能。', 'Remaining quota is in the menu bar. Profile anchoring is optional.')}<button data-action="accessibility">${t('设置头像跟随', 'Set up anchoring')}</button></div>`;
+    }
     const reason = ({ observer_failed: t('头像定位模块未能载入，请重新打开刻度。', 'The profile module could not load. Restart Gauge.'), background: t('窗口回到前台后，仪表会重新贴在头像上方。', 'The gauge reattaches when the window returns to the foreground.'), window_unavailable: t('尚未取得 Codex 主窗口，请先打开主窗口。', 'The Codex main window is unavailable. Open the main window.'), minimized: t('Codex 已最小化，还原后恢复跟随。', 'Restore Codex to resume anchoring.'), profile_unavailable: t('尚未找到头像控件，请确认 Codex 侧边栏已展开。', 'Profile control not found. Make sure the Codex sidebar is expanded.') })[state.host.reason] || t('正在连接头像定位模块。', 'Connecting to the profile observer.');
-    return `<div class="notice">${state.host.accessibilityRequired ? `<strong>${esc(state.host.appName || 'Codex Gauge')}</strong><br>${t('在「系统与 App 保护覆盖」或「辅助功能」中选中本应用。若可选择 App，只选 ChatGPT（Codex）即可。关闭跟随权限也能查额度。', 'Select this app in System & App Protection Override or Accessibility. Choose only ChatGPT (Codex) if available. Quota lookup works without anchoring.')}<button data-action="accessibility">${t('前往系统设置', 'Open System Settings')}</button>` : reason}</div>`;
+    return `<div class="notice">${state.host.accessibilityRequired ? `<strong>${esc(state.host.appName || 'Codex Gauge')}</strong><br>${t('菜单栏可直接查看额度。如需头像跟随，将访达中选中的应用拖入系统权限列表，只选 ChatGPT。', 'Quota is available in the menu bar. For anchoring, drag the selected app from Finder to the permissions list and select only ChatGPT.')}<button data-action="accessibility">${t('设置头像跟随', 'Set up anchoring')}</button>` : reason}</div>`;
   }
   function errors() {
     const pair = {
@@ -188,7 +192,7 @@
     const s = state.snapshot;
     if (!s) return `<div class="empty">${icon(state.status === 'connecting' ? 'gauge' : 'alert')}<h1>${errors()}</h1>
       <p>${state.status === 'cli_missing' ? t('请安装官方 Codex CLI 并登录，然后点击重试。自定义安装可设置 CODEX_GAUGE_CLI。', 'Install and sign in to the official Codex CLI, then retry. Custom installs can set CODEX_GAUGE_CLI.') : t('沿用本机 Codex 登录，只读取额度。不会创建对话或自动使用重置卡。', 'Uses your local Codex sign-in. Only reads usage; never creates chats or spends reset credits.')}</p>
-      <button class="primary" data-action="refresh">${t('重新读取', 'Try again')}</button></div>${newsContent()}${!state.host.anchored ? `<p class="notice">${t('尚未定位到个人头像。打开 Codex 后会自动跟随，也可以从托盘查看。', 'Profile anchor not found. Open Codex to attach, or use the tray to view usage.')}</p>` : ''}`;
+      <button class="primary" data-action="refresh">${t('重新读取', 'Try again')}</button></div>${newsContent()}${state.host.platform !== 'darwin' && !state.host.anchored ? `<p class="notice">${t('尚未定位到个人头像。打开 Codex 后会自动跟随，也可以从托盘查看。', 'Profile anchor not found. Open Codex to attach, or use the tray to view usage.')}</p>` : ''}`;
     const five = s.fiveHour, week = s.weekly;
     const first = five || week || s.windows?.[0], second = five ? week : null;
     const firstLabel = first?.minutes === 10080 ? t('本周', 'THIS WEEK') : first?.minutes === 300 ? t('5 小时', '5 HOURS') : t(`${first?.minutes ?? '—'} 分钟`, `${first?.minutes ?? '—'} MIN`);

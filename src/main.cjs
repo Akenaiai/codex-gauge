@@ -58,7 +58,7 @@ const nativeDirectory = () => app.isPackaged ? path.join(process.resourcesPath, 
 function state() {
   const credits = center?.state();
   return { ...quota.state(), settings: { ...store.settings, panelFace }, dark: store.settings.theme === 'dark' || store.settings.theme === 'system' && nativeTheme.shouldUseDarkColors,
-    settingsError: store.error, startupError, notificationDelivery: delivery?.state(), host: { appName: app.getName?.() || "Codex Gauge", exists: !!host.exists, anchored: !!host.anchored, platform: process.platform, accessibilityRequired: !!host.accessibilityRequired, reason: host.reason },
+    settingsError: store.error, startupError, notificationDelivery: delivery?.state(), host: { menuReading: process.platform === 'darwin' && typeof tray !== 'undefined' && !!tray && !tray.isDestroyed() && !!tray.getTitle(), appName: app.getName?.() || "Codex Gauge", exists: !!host.exists, anchored: !!host.anchored, platform: process.platform, accessibilityRequired: !!host.accessibilityRequired, reason: host.reason },
     resetFeed: resetFeed.state(),creative:creativeSnapshot(credits), update, version: app.getVersion(), demo,
     panelOpen: !!panel?.isVisible(), coding: { cursor, qoder, kilo, kiloBusy, devin, devinBusy, busy: desktopQuotaBusy, rows: codingRows(credits) } };
 }
@@ -131,7 +131,7 @@ function updateVisibility() {
       badgeRaisedAt = Date.now();
     }
   } else { badgeRaisedAt = 0; badge.hide(); if (!forcedPanel) closePanel(); }
-  quota.setActive(!!host.exists || forcedPanel || demo || typeof centerWindow !== 'undefined' && centerWindow && !centerWindow.isDestroyed() && centerWindow.isVisible());
+  quota.setActive(host.platform === 'darwin' || !!host.exists || forcedPanel || demo || typeof centerWindow !== 'undefined' && centerWindow && !centerWindow.isDestroyed() && centerWindow.isVisible());
   const sources = store.settings.resetNewsSources;
   resetFeed.setSources?.(sources);
   resetFeed.setActive(!demo && store.settings.resetNews && (!Array.isArray(sources) || sources.length > 0) && (!!host.exists || forcedPanel));
@@ -200,14 +200,32 @@ function save(patch) {
 function resetPosition() {
   return save({ offset: { x: 0, y: 0 }, footerOffset: { x: 0, y: 0 }, floating: null });
 }
+function macMenuReading(state, now = Date.now()) {
+  const snapshot = state?.snapshot;
+  if (state?.status !== 'ready' || !snapshot || !Number.isFinite(snapshot.fetchedAt) ||
+      now - snapshot.fetchedAt > 180000 || now < snapshot.fetchedAt) return '';
+  const valid = period => period && Number.isFinite(period.remaining) &&
+    period.remaining >= 0 && period.remaining <= 100 && (!period.resetsAt || period.resetsAt > now);
+  const candidates = [snapshot.fiveHour, snapshot.weekly].filter(valid);
+  if (!candidates.length) return '';
+  return Math.round(Math.min(...candidates.map(period => period.remaining))) + '%';
+}
+function syncMenuReading() {
+  if (process.platform !== 'darwin' || !tray || tray.isDestroyed() || quitting) return;
+  const title = macMenuReading(quota.state());
+  if (tray.getTitle() !== title) tray.setTitle(title, { fontType: 'monospacedDigit' });
+}
 function refreshTray() {
   const s = store.settings;
   tray.setToolTip(text('刻度 · Codex 剩余额度', 'Codex Gauge · Remaining usage'));
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: text('额度中心 · 全部 AI 工具', 'Credit center · All AI tools'), click: openCenter },
     { label: text('查看额度', 'Open gauge'), click: () => { pinnedPanel = true; openPanel(true, true); } },
+    { label: text('额度中心 · 全部 AI 工具', 'Credit center · All AI tools'), click: openCenter },
     ...(process.platform === 'darwin' ? [] : [{ label: text('保持置顶', 'Keep on top'), type: 'checkbox', checked: s.topmost, click: item => save({ topmost: item.checked }) }]),
-    ...(process.platform === 'darwin' ? [{ label: text('开启头像跟随权限', 'Enable profile anchoring'), click: () => action('accessibility') }] : []),
+    ...(process.platform === 'darwin' ? [
+      { label: text('设置头像跟随…', 'Set up profile anchoring…'), click: () => action('accessibility') },
+      ...(s.macAnchorEnabled ? [{ label: text('仅用菜单栏', 'Menu bar only'), click: () => action('mac-menu-only') }] : [])
+    ] : []),
     { label: text('恢复默认位置', 'Reset position'), click: resetPosition },
     { type: 'separator' },
     { label: text('退出刻度', 'Quit Codex Gauge'), click: async () => {
@@ -290,6 +308,14 @@ async function action(name, value) {
     case 'toggle': if (panel.isVisible() && pinnedPanel) closePanel(); else { pinnedPanel = true; openPanel(true); } break;
     case 'close': closePanel(); updateVisibility(); break;
     case 'credit-center': openCenter(); break;
+    case 'mac-menu-only':
+      if (process.platform === 'darwin') {
+        const result = save({ macAnchorEnabled: false });
+        if (!result.ok) return result;
+        hostGeneration++; observer?.kill(); observer = null; lastHost = 0;
+        observe();
+      }
+      break;
     case 'accessibility':
       if (process.platform === 'darwin') {
         // Let people select just the host application in System Settings.
@@ -297,6 +323,7 @@ async function action(name, value) {
         if (!result.ok) return result;
         if (!observer) observe();
         await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+        if (app.isPackaged) shell.showItemInFolder(path.resolve(process.execPath, '../../..'));
       }
       break;
     case 'refresh': await Promise.allSettled([quota.refresh(), resetFeed.refresh()]); break;
@@ -533,6 +560,7 @@ async function start() {
         : creativeExpiry ? text(`${providerName} 的${alert.label}将在约 ${alert.hours} 小时内到期。本批剩余 ${alert.amount} ${alert.unit==='percent'?'%':alert.unit==='requests'?'次':'积分'}，打开创作积分安排使用。`, `${providerName}: ${alert.labelEn} expires in about ${alert.hours} hours (${alert.amount} ${alert.unit||'credits'} in this batch). Open creative credits to plan work.`) : text(`${providerName} 的${alert.label}将在约 ${alert.hours} 小时内到期。打开额度中心查看。`, `${providerName}: ${alert.labelEn} expires in about ${alert.hours} hours. Open the credit center for details.`), silent: true });
   });
   quota.on('state', () => {
+    syncMenuReading();
     center.updateCodex(quota.state(), quota.accountKey);
     processCreditReminders();
     processResetReminders();
@@ -564,8 +592,12 @@ async function start() {
         if (needsMacStartupPanel(store.settings, host)) openPanel(true, true);
       });
     }
-    if (!isolatedCenter) observe();
+    if (!isolatedCenter) {
+      observe();
+      if (process.platform === 'darwin') quota.setActive(true);
+    }
     watchdog = setInterval(() => {
+      syncMenuReading();
       if (['win32', 'darwin'].includes(process.platform) && lastHost && Date.now() - lastHost > 8000) { host = {}; updateVisibility(); observer?.kill(); lastHost = 0; }
       broadcast();
     }, 2000);
